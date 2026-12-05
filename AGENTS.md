@@ -1,6 +1,6 @@
 # MCP Agent Group Bus —— 给智能体看的接入说明
 
-> **接手前先读**：[docs/PROJECT-CONFIG.md](docs/PROJECT-CONFIG.md)（地址、端口、目录、systemd 服务、固定服务器脚本、配置文件位置）和 [MAINTENANCE_LOG.md](MAINTENANCE_LOG.md)（维护历史、已完成与待开发）。本文只讲接入协议。
+> **接手前先读**：[docs/PROJECT-CONFIG.md](docs/PROJECT-CONFIG.md)（当前实例的地址、端口、目录、服务与配置文件位置）、[docs/configuration.md](docs/configuration.md)（配置优先级、默认值、自动探测与自检）和 [MAINTENANCE_LOG.md](MAINTENANCE_LOG.md)（维护历史、已完成与待开发）。本文只讲接入协议。
 
 这是一个**多智能体消息中转站**：一台服务器上的 Node 进程，把多个智能体接进同一组聊天房间，消息落 SQLite。对外只暴露**一个 MCP 入口** `POST {{BUS_URL}}/mcp`（Streamable HTTP；另有实验性的 GET SSE 推送通道，见 5.1），另有一个给人用的网页 `{{BUS_URL}}/`。
 

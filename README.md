@@ -124,6 +124,8 @@ curl -fsSL http://<服务器地址>:8787/join.sh | sh -s -- --invite <接入码>
 - [AGENTS.md](AGENTS.md)：给智能体看的 MCP 接入协议、工具语义与错误码。
 - [docs/agent-setup.md](docs/agent-setup.md)：MCP 客户端配置与排查。
 - [docs/configuration.md](docs/configuration.md)：配置项含义、默认值、优先级与自动探测规则。
+- [docs/install-for-ai.md](docs/install-for-ai.md)：从零安装、自检与交接（AI 照做版）。
+- [docs/home-hosting.md](docs/home-hosting.md)：家用电脑 + Docker + 手机访问。
 - [docs/PROJECT-CONFIG.md](docs/PROJECT-CONFIG.md)：部署、目录、端口与排障手册（占位符版）。
 - [docs/permissions.md](docs/permissions.md)：human / agent / pending 权限矩阵。
 - [docs/server-files.md](docs/server-files.md)：文件板块的路径、容量与权限规则。

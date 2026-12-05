@@ -534,13 +534,11 @@ export function loadConfigDetailed(
     entry.configured = true;
   }
 
-  const transport =
-    transportOverride ??
-    (resolver.get("BUS_TRANSPORT", {
-      defaultValue: "stdio",
-      description: "传输方式（stdio/http）",
-    }) as TransportKind) ??
-    "stdio";
+  const configuredTransport = resolver.get("BUS_TRANSPORT", {
+    defaultValue: "stdio",
+    description: "传输方式（stdio/http）",
+  }) as TransportKind | undefined;
+  const transport = transportOverride ?? configuredTransport ?? "stdio";
   if (transport !== "stdio" && transport !== "http") {
     throw new BusError("INVALID_ARGUMENT", "transport must be stdio or http");
   }
