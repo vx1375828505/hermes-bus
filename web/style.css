@@ -855,6 +855,40 @@ button { cursor: pointer; }
 }
 .ops-history-empty { margin: 0; color: var(--muted); font-size: 12.5px; }
 
+.ops-agent-warning {
+  margin: 0; padding: 8px 10px; border-radius: 8px;
+  border: 1px solid var(--line); border-left: 3px solid var(--danger);
+  background: var(--panel-2); color: var(--text);
+  font-size: 12.5px; overflow-wrap: anywhere;
+}
+.ops-agent-log {
+  display: flex; flex-direction: column; gap: 8px;
+  min-height: 160px; max-height: 55vh; overflow: auto;
+  padding: 4px 2px;
+}
+.ops-agent-empty { margin: 0; color: var(--muted); font-size: 13px; }
+.ops-agent-message {
+  display: flex; flex-direction: column; gap: 3px; max-width: 92%;
+  padding: 9px 11px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--panel-2); overflow-wrap: anywhere;
+}
+.ops-agent-message.user { align-self: flex-end; border-color: #99f6e4; background: #f0fdfa; }
+.ops-agent-message.assistant { align-self: flex-start; }
+.ops-agent-message.error { align-self: stretch; border-color: var(--danger); background: var(--panel); }
+.ops-agent-role { font-size: 11px; color: var(--muted); }
+.ops-agent-body { font-size: 13px; line-height: 1.55; white-space: pre-wrap; }
+.ops-agent-form { display: flex; flex-direction: column; gap: 7px; }
+.ops-agent-input {
+  width: 100%; box-sizing: border-box; min-height: 78px; resize: vertical;
+  padding: 9px 10px; border-radius: 9px; border: 1px solid var(--line);
+  background: var(--panel-2); color: var(--text); font-size: 13px;
+}
+.ops-agent-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; }
+.ops-agent-hint { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+@media (prefers-color-scheme: dark) {
+  .ops-agent-message.user { background: #0f2a28; border-color: #1b4a45; }
+}
+
 .board-admin-list { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
 .board-admin-row {
   display: flex; align-items: center; gap: 8px; flex-wrap: wrap;

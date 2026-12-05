@@ -1,6 +1,6 @@
 # 配置与运行环境
 
-这套总线不绑定某一台机器。部署目录、端口、区域、实例、服务名、数据目录等全部从**当前运行环境**读取；默认值只使用通用的相对路径和常规端口，不会写死某个部署目录、`cn-hangzhou` 之外的区域或某个实例 ID。
+这套总线不绑定某一台机器。部署目录、端口、区域、实例、服务名、数据目录等全部从**当前运行环境**读取；默认值只使用通用的相对路径和常规端口，不会写死某个部署目录、固定区域或某个实例 ID。
 
 ## 1. 优先级
 
@@ -137,6 +137,65 @@
 
 **探测规则**：先看环境变量；缺失时请求阿里云 ECS 元数据的 `region-id` / `instance-id` / `zone-id`。探测不到就是「未配置」，不会猜一个地域或实例。AccessKey 不会从元数据读取，必须显式配置。
 
+### 3.7 运维智能体（可选，可插拔）
+
+运维智能体是网页上的一个独立板块，和「服务器命令端」互不影响；它不绑定任何厂商或具体 agent，是否安装、装哪一个都由部署者决定。
+
+**默认关闭。** 不设置 `BUS_OPS_AGENT_ENABLED`（或设为 `false`）时，网页不显示「运维智能体」板块，接口返回「未启用」。配置完整后设为 `true` 才出现；想手动关掉改回 `false` 并重启即可。
+
+| 配置项 | 默认值 | 说明 | 必须显式配置 |
+|---|---|---|---|
+| `BUS_OPS_AGENT_ENABLED` | `false` | 总开关；关闭时不显示板块 | 想启用时 |
+| `BUS_OPS_AGENT_PROVIDER` | 未配置 | `openai`（OpenAI 兼容接口）或 `command`（命令行 agent） | 启用时**必须** |
+| `BUS_OPS_AGENT_CAPABILITIES` | openai 为 `chat`；command 为 `chat,command` | 能力声明：`chat` 纯对话，`command` 可执行服务器命令 | 否 |
+| `BUS_OPS_AGENT_SYSTEM_PROMPT` | 内置通用运维提示词 | 系统提示词 | 否 |
+| `BUS_OPS_AGENT_TIMEOUT_MS` | `60000` | 单次请求/命令超时（毫秒） | 否 |
+| `BUS_OPS_AGENT_MAX_OUTPUT_BYTES` | `262144` | 回复或标准输出上限（字节） | 否 |
+
+#### 通道一：OpenAI 兼容接口
+
+适合云端 API，也适合本地 Ollama / vLLM 的 OpenAI 兼容端点。只需要 `baseURL`、`model`、`apiKey`；本地服务通常不需要 key，可留空。
+
+| 配置项 | 说明 | 必须 |
+|---|---|---|
+| `BUS_OPS_AGENT_BASE_URL` | 例如 `https://api.openai.com/v1` 或 `http://127.0.0.1:11434/v1` | 启用时**必须** |
+| `BUS_OPS_AGENT_MODEL` | 模型名 | 启用时**必须** |
+| `BUS_OPS_AGENT_API_KEY` | 密钥；只从环境变量/本地文件读取，不入库、不写日志、不回显 | 否 |
+
+```sh
+BUS_OPS_AGENT_ENABLED=true
+BUS_OPS_AGENT_PROVIDER=openai
+BUS_OPS_AGENT_BASE_URL=https://api.openai.com/v1
+BUS_OPS_AGENT_MODEL=your-model
+BUS_OPS_AGENT_API_KEY=sk-...
+```
+
+#### 通道二：命令行 agent
+
+把一条命令模板交给本机 shell 执行，标准输出作为回复。模板里的 `{prompt}` 会替换为**已做 shell 转义**的提示词；没有 `{prompt}` 时提示词从标准输入传入。提示词同时通过 `OPS_AGENT_PROMPT` 环境变量提供。
+
+| 配置项 | 说明 | 必须 |
+|---|---|---|
+| `BUS_OPS_AGENT_COMMAND` | 命令模板，例如 `my-agent --print {prompt}` | 启用时**必须** |
+| `BUS_OPS_AGENT_COMMAND_CWD` | 命令工作目录 | 否 |
+
+```sh
+BUS_OPS_AGENT_ENABLED=true
+BUS_OPS_AGENT_PROVIDER=command
+BUS_OPS_AGENT_COMMAND='my-agent --print {prompt}'
+BUS_OPS_AGENT_COMMAND_CWD=/srv/agent-workspace
+```
+
+命令模板属于受信任的部署配置，不要拼接用户输入；用户提示词只会作为转义后的参数或标准输入传入。OpenClaw、Claude Code 等现成 CLI 都可以按各自主流的非交互参数接入，不需要改总线代码。
+
+能力声明（`chat` / `command`）只用于界面提示和调用方判断；真正的服务器命令执行仍然走原有的「服务器命令端」/云助手，运维智能体不会绕过现有权限与审计。
+
+#### 不安装 / 配置不完整
+
+- 不安装：什么都不配，或把 `BUS_OPS_AGENT_ENABLED` 设为 `false`。
+- 配置不完整：不会启动失败。`node dist/cli.js --self-check` 会列出每个配置项的来源（环境 / 文件 / 默认）以及缺少的键；`/api/meta` 只返回 `enabled`、`available`、`provider`、`capabilities` 和缺失键名，不返回任何配置值。网页板块会显示缺少哪些配置，补齐后重启即可。
+- 密钥安全：`BUS_OPS_AGENT_API_KEY` 在自检里显示为 `********`；不会写入数据库、日志、`/api/meta` 或任何提交。命令行通道启动子进程前会把它从环境变量中移除。
+
 ## 4. 启动自检
 
 ```sh
@@ -148,7 +207,8 @@ node dist/cli.js --self-check --json
 
 - 当前生效的每个配置项及来源：`环境` / `文件` / `默认` / `探测` / `未配置`；
 - 配置文件的真实路径；
-- 缺失项（区分「致命」和「只影响服务器助理」）；
+- 缺失项（区分「致命」和「只影响服务器助理 / 运维智能体」）；
+- 运维智能体状态：未启用 / 已启用（通道与能力）/ 已启用但配置不完整及缺少的键；
 - 云环境探测结果（元数据是否可访问、地域/实例来源）；
 - 端口当前是否可用（服务正在运行时显示占用属正常）。
 

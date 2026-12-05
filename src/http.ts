@@ -14,6 +14,7 @@ import { FileService, resolveFileStorage } from "./files.js";
 import { applySecurityHeaders, readBody, writeJson } from "./http-util.js";
 import { log } from "./logger.js";
 import { createMcpServer } from "./mcp.js";
+import { createOpsAgentProvider } from "./opsagent.js";
 import type { MessageService } from "./service.js";
 import type { BusConfig } from "./types.js";
 import { handleWebRequest } from "./web.js";
@@ -40,6 +41,8 @@ export function createBusHttpServer(
       config,
       detected: detectedCloud,
     });
+  // Undefined unless the pluggable ops agent is enabled and fully configured.
+  const opsAgent = createOpsAgentProvider(config.opsAgent);
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
     const requestId = randomUUID();
     const startedAt = Date.now();
@@ -82,6 +85,7 @@ export function createBusHttpServer(
           url,
           fileService,
           ops,
+          opsAgent,
         )
       ) {
         return;

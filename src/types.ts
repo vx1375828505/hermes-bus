@@ -78,6 +78,46 @@ export type OpsRuntimeConfig = {
   pollGraceMs: number;
 };
 
+/** 运维智能体可选的两类现成通道；其他实现按同一接口扩展。 */
+export type OpsAgentProviderKind = "openai" | "command";
+
+/** 「执行服务器命令」与「纯对话」是两种可区分的能力。 */
+export type OpsAgentCapability = "chat" | "command";
+
+/** 配置缺失或无效项；只暴露键名和说明，不包含任何值。 */
+export type OpsAgentMissingEntry = {
+  key: string;
+  label: string;
+};
+
+/**
+ * Pluggable ops-agent settings. The panel is hidden unless `enabled` is true
+ * and only becomes usable when every required field for the selected provider
+ * is present (`available`).
+ */
+export type OpsAgentConfig = {
+  enabled: boolean;
+  provider?: OpsAgentProviderKind;
+  capabilities: OpsAgentCapability[];
+  available: boolean;
+  missing: OpsAgentMissingEntry[];
+  systemPrompt: string;
+  timeoutMs: number;
+  maxOutputBytes: number;
+  openai?: {
+    baseUrl: string;
+    model: string;
+    /** Optional: local Ollama / vLLM often accept no key. Never expose this. */
+    apiKey?: string;
+  };
+  command?: {
+    /** Shell command template; `{prompt}` is replaced with a shell-quoted prompt. */
+    template: string;
+    /** Optional working directory for the CLI agent. */
+    cwd?: string;
+  };
+};
+
 export type BusConfig = {
   transport: TransportKind;
   authMode: AuthMode;
@@ -98,6 +138,8 @@ export type BusConfig = {
   agentToken?: string;
   /** Ops panel / Cloud Assistant runtime settings. */
   ops?: OpsRuntimeConfig;
+  /** Optional pluggable ops agent; absent or disabled hides the panel. */
+  opsAgent?: OpsAgentConfig;
   burstLimit: number;
   burstCooldownMs: number;
   maxRounds: number;

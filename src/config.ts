@@ -6,7 +6,17 @@ import type { DetectedValue } from "./detect.js";
 import { cloudEnvKeys } from "./detect.js";
 import { BusError } from "./errors.js";
 import { HUMAN_ID } from "./types.js";
-import type { AgentConfig, AuthMode, BusConfig, OpsRuntimeConfig, TransportKind } from "./types.js";
+import type {
+  AgentConfig,
+  AuthMode,
+  BusConfig,
+  OpsAgentCapability,
+  OpsAgentConfig,
+  OpsAgentMissingEntry,
+  OpsAgentProviderKind,
+  OpsRuntimeConfig,
+  TransportKind,
+} from "./types.js";
 
 const SLUG = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,63}$/;
 
@@ -21,7 +31,7 @@ export const PACKAGE_ROOT = (() => {
 
 export type ConfigSource = "env" | "file" | "default" | "detected" | "unset";
 
-export type ConfigGroup = "core" | "paths" | "agents" | "ops" | "cloud";
+export type ConfigGroup = "core" | "paths" | "agents" | "ops" | "opsAgent" | "cloud";
 
 export type ConfigEntry = {
   key: string;
@@ -515,6 +525,232 @@ export function detectDefaultOpsRuntime(env: NodeJS.ProcessEnv = process.env): O
   };
 }
 
+function parseOpsAgentInteger(
+  key: string,
+  raw: string | undefined,
+  fallback: number,
+  min: number,
+  max: number,
+  problems: OpsAgentMissingEntry[],
+): number {
+  if (raw === undefined) return fallback;
+  const value = Number(raw);
+  if (!Number.isInteger(value) || value < min || value > max) {
+    problems.push({ key, label: `必须是 ${min}-${max} 之间的整数` });
+    return fallback;
+  }
+  return value;
+}
+
+function parseOpsAgentCapabilities(
+  raw: string | undefined,
+  provider: OpsAgentProviderKind | undefined,
+): OpsAgentCapability[] {
+  const defaults: OpsAgentCapability[] =
+    provider === "command" ? ["chat", "command"] : ["chat"];
+  if (!raw) return defaults;
+  const values = raw
+    .split(/[,，\s]+/)
+    .map((value) => value.trim())
+    .filter(Boolean);
+  const capabilities: OpsAgentCapability[] = [];
+  for (const value of values) {
+    if ((value === "chat" || value === "command") && !capabilities.includes(value)) {
+      capabilities.push(value);
+    }
+  }
+  return capabilities.length > 0 ? capabilities : defaults;
+}
+
+/**
+ * Resolve the optional ops-agent layer. Missing or invalid settings never throw:
+ * they are reported through `missing` and surfaced by `--self-check` / `/api/meta`.
+ * Default is off, so an unconfigured installation simply has no ops panel.
+ */
+function resolveOpsAgent(resolver: ConfigResolver): OpsAgentConfig {
+  const enabledRaw = resolver.get("BUS_OPS_AGENT_ENABLED", {
+    defaultValue: "false",
+    description: "启用运维智能体（默认关闭）",
+    group: "opsAgent",
+  });
+  const invalidEnabled =
+    enabledRaw !== undefined &&
+    enabledRaw !== "true" &&
+    enabledRaw !== "1" &&
+    enabledRaw !== "false" &&
+    enabledRaw !== "0";
+  const enabled = enabledRaw === "true" || enabledRaw === "1";
+
+  const problems: OpsAgentMissingEntry[] = [];
+  if (invalidEnabled) {
+    problems.push({ key: "BUS_OPS_AGENT_ENABLED", label: "必须是 true 或 false" });
+  }
+
+  const providerRaw = resolver.get("BUS_OPS_AGENT_PROVIDER", {
+    description: "运维智能体类型（openai / command）",
+    group: "opsAgent",
+    required: enabled,
+    note: "openai：OpenAI 兼容接口；command：命令行 agent",
+  });
+  let provider: OpsAgentProviderKind | undefined;
+  if (providerRaw === "openai" || providerRaw === "command") {
+    provider = providerRaw;
+  } else if (providerRaw !== undefined) {
+    problems.push({
+      key: "BUS_OPS_AGENT_PROVIDER",
+      label: "必须是 openai 或 command",
+    });
+  }
+
+  const missing: OpsAgentMissingEntry[] = [];
+  if (enabled && providerRaw === undefined) {
+    missing.push({
+      key: "BUS_OPS_AGENT_PROVIDER",
+      label: "运维智能体类型（openai / command）",
+    });
+  }
+
+  const systemPrompt =
+    resolver.get("BUS_OPS_AGENT_SYSTEM_PROMPT", {
+      defaultValue:
+        "你是服务器运维助手。请结合给定上下文回答问题并说明依据；不确定时直接说明缺少什么信息，不要编造命令结果。",
+      description: "运维智能体系统提示词",
+      group: "opsAgent",
+    }) ??
+    "你是服务器运维助手。请结合给定上下文回答问题并说明依据；不确定时直接说明缺少什么信息，不要编造命令结果。";
+
+  const timeoutMs = parseOpsAgentInteger(
+    "BUS_OPS_AGENT_TIMEOUT_MS",
+    resolver.get("BUS_OPS_AGENT_TIMEOUT_MS", {
+      defaultValue: "60000",
+      description: "运维智能体单次请求超时（毫秒）",
+      group: "opsAgent",
+    }),
+    60_000,
+    1_000,
+    600_000,
+    problems,
+  );
+  const maxOutputBytes = parseOpsAgentInteger(
+    "BUS_OPS_AGENT_MAX_OUTPUT_BYTES",
+    resolver.get("BUS_OPS_AGENT_MAX_OUTPUT_BYTES", {
+      defaultValue: "262144",
+      description: "运维智能体回复/输出上限（字节）",
+      group: "opsAgent",
+    }),
+    256 * 1024,
+    1024,
+    4 * 1024 * 1024,
+    problems,
+  );
+  const defaultCapabilities = provider === "command" ? "chat,command" : "chat";
+  const capabilities = parseOpsAgentCapabilities(
+    resolver.get("BUS_OPS_AGENT_CAPABILITIES", {
+      defaultValue: defaultCapabilities,
+      description: "运维智能体能力（chat,command）",
+      group: "opsAgent",
+      note: "openai 默认 chat；command 默认 chat,command",
+    }),
+    provider,
+  );
+
+  let openai: OpsAgentConfig["openai"];
+  if (provider === "openai") {
+    const baseUrlRaw = resolver.get("BUS_OPS_AGENT_BASE_URL", {
+      description: "OpenAI 兼容接口 baseURL",
+      group: "opsAgent",
+      required: enabled,
+      note: "例如 https://api.openai.com/v1 或 http://127.0.0.1:11434/v1",
+    });
+    const model = resolver.get("BUS_OPS_AGENT_MODEL", {
+      description: "OpenAI 兼容接口模型名",
+      group: "opsAgent",
+      required: enabled,
+    });
+    const apiKey = resolver.get("BUS_OPS_AGENT_API_KEY", {
+      description: "OpenAI 兼容接口 API Key",
+      group: "opsAgent",
+      secret: true,
+      note: "本地 Ollama / vLLM 可留空",
+    });
+    const baseUrl = baseUrlRaw?.replace(/\/+$/, "");
+    if (enabled && !baseUrl) {
+      missing.push({ key: "BUS_OPS_AGENT_BASE_URL", label: "OpenAI 兼容接口 baseURL" });
+    }
+    if (enabled && !model) {
+      missing.push({ key: "BUS_OPS_AGENT_MODEL", label: "OpenAI 兼容接口模型名" });
+    }
+    if (baseUrl && model) {
+      openai = { baseUrl, model, ...(apiKey ? { apiKey } : {}) };
+    }
+  }
+
+  let command: OpsAgentConfig["command"];
+  if (provider === "command") {
+    const template = resolver.get("BUS_OPS_AGENT_COMMAND", {
+      description: "命令行 agent 命令模板",
+      group: "opsAgent",
+      required: enabled,
+      note: "用 {prompt} 代入提示词；没有占位符时提示词从标准输入传入",
+    });
+    const cwd = resolver.get("BUS_OPS_AGENT_COMMAND_CWD", {
+      description: "命令行 agent 工作目录",
+      group: "opsAgent",
+    });
+    if (enabled && !template) {
+      missing.push({ key: "BUS_OPS_AGENT_COMMAND", label: "命令行 agent 命令模板" });
+    }
+    if (template) {
+      command = { template, ...(cwd ? { cwd } : {}) };
+    }
+  }
+
+  // Invalid values are reported alongside genuinely missing keys.
+  const allMissing = [...missing, ...problems];
+  const complete =
+    provider === "openai"
+      ? openai !== undefined
+      : provider === "command"
+        ? command !== undefined
+        : false;
+  const available = enabled && complete && allMissing.length === 0;
+
+  // Make invalid values visible in the self-check missing list as well.
+  for (const problem of problems) {
+    const entry = resolver.entries.find((item) => item.key === problem.key);
+    if (entry) {
+      entry.required = true;
+      entry.note = entry.note ? `${entry.note}；${problem.label}` : problem.label;
+    } else {
+      resolver.entries.push({
+        key: problem.key,
+        label: problem.label,
+        value: "",
+        source: "unset",
+        required: true,
+        fatal: false,
+        note: "配置值无效",
+        group: "opsAgent",
+        configured: false,
+        secret: false,
+      });
+    }
+  }
+
+  return {
+    enabled,
+    provider,
+    capabilities,
+    available,
+    missing: allMissing,
+    systemPrompt,
+    timeoutMs,
+    maxOutputBytes,
+    ...(openai ? { openai } : {}),
+    ...(command ? { command } : {}),
+  };
+}
+
 export function loadConfigDetailed(
   transportOverride?: TransportKind,
   options: LoadConfigOptions = {},
@@ -869,6 +1105,8 @@ export function loadConfigDetailed(
     ),
   };
 
+  const opsAgent = resolveOpsAgent(resolver);
+
   const agentToken = resolver.get("BUS_AGENT_TOKEN", {
     description: "stdio 模式成员 token",
     group: "agents",
@@ -1119,6 +1357,7 @@ export function loadConfigDetailed(
     ),
     fileStorage,
     ops,
+    opsAgent,
   };
 
   const missing = resolver.entries.filter((entry) => entry.required && entry.source === "unset");
@@ -1149,6 +1388,7 @@ const GROUP_LABELS: Record<ConfigGroup, string> = {
   paths: "路径与日志",
   agents: "成员与接入",
   ops: "服务器助理",
+  opsAgent: "运维智能体",
   cloud: "阿里云",
 };
 
@@ -1183,6 +1423,20 @@ export function formatConfigReport(result: ConfigLoadResult): string {
     lines.push("");
   }
 
+  const agent = result.config.opsAgent;
+  if (agent) {
+    const state = !agent.enabled
+      ? "已关闭（默认，不显示板块）"
+      : agent.available
+        ? `已启用（${agent.provider}；能力：${agent.capabilities.join(", ")}）`
+        : "已启用但配置不完整";
+    lines.push(`运维智能体: ${state}`);
+    if (agent.missing.length > 0) {
+      lines.push(`  缺少: ${agent.missing.map((item) => item.key).join("、")}`);
+    }
+    lines.push("");
+  }
+
   if (result.missing.length > 0) {
     lines.push("[缺失项]");
     for (const entry of result.missing) {
@@ -1199,7 +1453,7 @@ export function formatConfigReport(result: ConfigLoadResult): string {
   if (result.fatalMissing.length > 0) {
     lines.push("结论: 配置不完整，上面的致命缺失项必须补齐后才能启动。");
   } else {
-    lines.push("结论: 必需项齐全；带“服务器助理面板必需”的缺失项只影响运维面板。");
+    lines.push("结论: 必需项齐全；只影响服务器助理或运维智能体面板的缺失项不会阻止启动。");
   }
   return `${lines.join("\n")}\n`;
 }

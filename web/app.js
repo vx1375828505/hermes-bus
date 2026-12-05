@@ -111,6 +111,7 @@
     navProjects: $("#navProjects"),
     navInvites: $("#navInvites"),
     navOpsPanel: $("#navOpsPanel"),
+    navOpsAgent: $("#navOpsAgent"),
     navFiles: $("#navFiles"),
     opsView: $("#opsView"),
     opsActions: $("#opsActions"),
@@ -129,6 +130,15 @@
     opsHistoryRefresh: $("#opsHistoryRefresh"),
     opsHistoryFilter: $("#opsHistoryFilter"),
     opsHistoryNotice: $("#opsHistoryNotice"),
+    opsAgentView: $("#opsAgentView"),
+    opsAgentDesc: $("#opsAgentDesc"),
+    opsAgentMissing: $("#opsAgentMissing"),
+    opsAgentLog: $("#opsAgentLog"),
+    opsAgentForm: $("#opsAgentForm"),
+    opsAgentInput: $("#opsAgentInput"),
+    opsAgentSend: $("#opsAgentSend"),
+    opsAgentClear: $("#opsAgentClear"),
+    opsAgentHint: $("#opsAgentHint"),
     fileView: $("#fileView"),
     fileDesc: $("#fileDesc"),
     fileTree: $("#fileTree"),
@@ -299,6 +309,12 @@
       signal: "",
       signalAt: 0,
       reconciledAt: 0,
+    },
+    opsAgent: {
+      active: false,
+      meta: null,
+      messages: [],
+      busy: false,
     },
     invitesActive: false,
     inviteStatus: "",
@@ -1553,6 +1569,7 @@
     state.board.active = false;
     state.files.active = false;
     state.ops.active = false;
+    state.opsAgent.active = false;
     stopOpsPolling();
     updateNavActive("invites");
     closeSidebar();
@@ -1562,6 +1579,7 @@
     els.boardView.hidden = true;
     els.fileView.hidden = true;
     els.opsView.hidden = true;
+    els.opsAgentView.hidden = true;
     els.messages.hidden = true;
     els.composer.hidden = true;
     els.pending.hidden = true;
@@ -2139,6 +2157,7 @@
       [els.navProjects, "project"],
       [els.navInvites, "invites"],
       [els.navOpsPanel, "ops"],
+      [els.navOpsAgent, "ops-agent"],
       [els.navFiles, "files"],
     ];
     for (const [element, key] of items) {
@@ -2149,17 +2168,27 @@
   }
 
   function showChatView() {
-    if (!state.board.active && !state.files.active && !state.invitesActive && !state.ops.active) return;
+    if (
+      !state.board.active &&
+      !state.files.active &&
+      !state.invitesActive &&
+      !state.ops.active &&
+      !state.opsAgent.active
+    ) {
+      return;
+    }
     state.board.active = false;
     state.files.active = false;
     state.invitesActive = false;
     state.ops.active = false;
+    state.opsAgent.active = false;
     stopOpsPolling();
     updateNavActive("chat");
     els.boardView.hidden = true;
     els.fileView.hidden = true;
     els.invitesView.hidden = true;
     els.opsView.hidden = true;
+    els.opsAgentView.hidden = true;
     els.messages.hidden = false;
     els.composer.hidden = false;
     els.pending.hidden = state.pending.length === 0;
@@ -2173,6 +2202,7 @@
     state.files.active = false;
     state.invitesActive = false;
     state.ops.active = false;
+    state.opsAgent.active = false;
     stopOpsPolling();
     updateNavActive("project");
     closeSidebar();
@@ -2182,6 +2212,7 @@
     els.fileView.hidden = true;
     els.invitesView.hidden = true;
     els.opsView.hidden = true;
+    els.opsAgentView.hidden = true;
     els.messages.hidden = true;
     els.composer.hidden = true;
     els.pending.hidden = true;
@@ -2253,6 +2284,7 @@
     state.board.active = false;
     state.invitesActive = false;
     state.ops.active = false;
+    state.opsAgent.active = false;
     stopOpsPolling();
     updateNavActive("files");
     closeSidebar();
@@ -2262,6 +2294,7 @@
     els.boardView.hidden = true;
     els.invitesView.hidden = true;
     els.opsView.hidden = true;
+    els.opsAgentView.hidden = true;
     els.messages.hidden = true;
     els.composer.hidden = true;
     els.pending.hidden = true;
@@ -3322,6 +3355,7 @@
     state.board.active = false;
     state.files.active = false;
     state.invitesActive = false;
+    state.opsAgent.active = false;
     updateNavActive("ops");
     closeSidebar();
     closeStream();
@@ -3330,6 +3364,7 @@
     els.boardView.hidden = true;
     els.fileView.hidden = true;
     els.invitesView.hidden = true;
+    els.opsAgentView.hidden = true;
     els.messages.hidden = true;
     els.composer.hidden = true;
     els.pending.hidden = true;
@@ -3354,6 +3389,131 @@
       void refreshOpsRun(savedRunId);
     } else {
       renderOpsRun(null);
+    }
+  }
+
+  function applyOpsAgentMeta(info) {
+    state.opsAgent.meta = info || null;
+    const enabled = Boolean(info && info.enabled);
+    els.navOpsAgent.hidden = !enabled;
+    if (!enabled) {
+      if (state.opsAgent.active) showChatView();
+      state.opsAgent.active = false;
+      els.opsAgentView.hidden = true;
+      return;
+    }
+    const missing = Array.isArray(info.missing) ? info.missing : [];
+    els.opsAgentMissing.hidden = missing.length === 0;
+    els.opsAgentMissing.textContent = missing.length
+      ? `配置不完整，缺少：${missing.join("、")}。补齐后重启总线即可使用。`
+      : "";
+    const capabilities = Array.isArray(info.capabilities) ? info.capabilities : [];
+    els.opsAgentDesc.textContent = capabilities.includes("command")
+      ? "该智能体声明具备服务器命令能力；实际执行仍以「服务器命令端」的权限与审计为准。"
+      : "该智能体只提供对话建议，不执行服务器命令。";
+    if (!info.available) {
+      els.opsAgentSend.disabled = true;
+      els.opsAgentHint.textContent = "配置完整后才能发送。";
+    } else {
+      els.opsAgentSend.disabled = false;
+      els.opsAgentHint.textContent = "Ctrl / ⌘ + Enter 发送";
+    }
+  }
+
+  function renderOpsAgentLog() {
+    els.opsAgentLog.replaceChildren();
+    if (state.opsAgent.messages.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "ops-agent-empty";
+      empty.textContent = "还没有对话。输入问题开始。";
+      els.opsAgentLog.append(empty);
+      return;
+    }
+    for (const message of state.opsAgent.messages) {
+      const row = document.createElement("div");
+      row.className = `ops-agent-message ${message.role}`;
+      const role = document.createElement("span");
+      role.className = "ops-agent-role";
+      role.textContent =
+        message.role === "user" ? "你" : message.role === "assistant" ? "智能体" : "错误";
+      const body = document.createElement("div");
+      body.className = "ops-agent-body";
+      body.textContent = message.content;
+      row.append(role, body);
+      els.opsAgentLog.append(row);
+    }
+    els.opsAgentLog.scrollTop = els.opsAgentLog.scrollHeight;
+  }
+
+  function showOpsAgentView() {
+    if (!state.opsAgent.meta || !state.opsAgent.meta.enabled) return;
+    state.opsAgent.active = true;
+    state.board.active = false;
+    state.files.active = false;
+    state.invitesActive = false;
+    state.ops.active = false;
+    stopOpsPolling();
+    updateNavActive("ops-agent");
+    closeSidebar();
+    closeStream();
+    state.reconnectTimer = null;
+    els.opsAgentView.hidden = false;
+    els.boardView.hidden = true;
+    els.fileView.hidden = true;
+    els.invitesView.hidden = true;
+    els.opsView.hidden = true;
+    els.messages.hidden = true;
+    els.composer.hidden = true;
+    els.pending.hidden = true;
+    els.newPill.hidden = true;
+    els.pausedBanner.hidden = true;
+    els.loadMore.hidden = true;
+    els.roomMembersBtn.hidden = true;
+    els.roomTitle.textContent = "运维智能体";
+    els.roomMeta.textContent = "可插拔 · 按配置启用";
+    setConnection("idle", "运维智能体");
+    renderOpsAgentLog();
+  }
+
+  async function sendOpsAgentPrompt() {
+    if (state.opsAgent.busy) return;
+    const prompt = els.opsAgentInput.value.trim();
+    if (!prompt) return;
+    if (!state.opsAgent.meta || !state.opsAgent.meta.available) {
+      toast("运维智能体配置不完整，请先补齐配置");
+      return;
+    }
+    state.opsAgent.messages.push({ role: "user", content: prompt });
+    els.opsAgentInput.value = "";
+    state.opsAgent.busy = true;
+    els.opsAgentSend.disabled = true;
+    renderOpsAgentLog();
+    try {
+      const payload = await api("/api/ops/agent/chat", {
+        method: "POST",
+        timeoutMs: 120000,
+        body: {
+          prompt,
+          context: {
+            room_id: state.roomId || undefined,
+            topic_id: state.topicId || undefined,
+            view: "ops-agent",
+          },
+        },
+      });
+      state.opsAgent.messages.push({
+        role: "assistant",
+        content: String(payload?.reply ?? ""),
+      });
+    } catch (error) {
+      state.opsAgent.messages.push({
+        role: "error",
+        content: error.message || "请求失败",
+      });
+    } finally {
+      state.opsAgent.busy = false;
+      els.opsAgentSend.disabled = false;
+      renderOpsAgentLog();
     }
   }
 
@@ -4059,6 +4219,7 @@
       );
       state.meta = meta;
       state.defaultTopic = meta.default_topic || "general";
+      applyOpsAgentMeta(meta.ops_agent);
       setMode(meta.auth_mode || "none");
       if (state.authMode === "password" && !state.accessKey) {
         renderEmpty("需要口令", "输入访问口令后加载会话。");
@@ -4094,6 +4255,9 @@
   els.navOpsPanel.addEventListener("click", () => {
     void showOpsView();
   });
+  els.navOpsAgent.addEventListener("click", () => {
+    showOpsAgentView();
+  });
   els.navFiles.addEventListener("click", () => {
     void showFilesView();
   });
@@ -4114,6 +4278,20 @@
     }
   });
   els.opsCopy.addEventListener("click", () => void copyOpsRun());
+  els.opsAgentForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void sendOpsAgentPrompt();
+  });
+  els.opsAgentInput.addEventListener("keydown", (event) => {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      void sendOpsAgentPrompt();
+    }
+  });
+  els.opsAgentClear.addEventListener("click", () => {
+    state.opsAgent.messages = [];
+    renderOpsAgentLog();
+  });
   els.opsHistoryRefresh.addEventListener("click", () => void refreshOpsHistory());
   els.opsHistoryFilter.addEventListener("change", () => {
     state.ops.historyFilter = els.opsHistoryFilter.value || "all";

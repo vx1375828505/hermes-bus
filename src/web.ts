@@ -14,6 +14,8 @@ import type { FileService } from "./files.js";
 import { resolveFileStorage } from "./files.js";
 import { applySecurityHeaders, readBody, readRawBody, writeJson } from "./http-util.js";
 import { log } from "./logger.js";
+import { describeOpsAgentUnavailable } from "./opsagent.js";
+import type { OpsAgentProvider } from "./opsagent.js";
 import { requirePermission } from "./permissions.js";
 import type { Capability } from "./permissions.js";
 import { HUMAN_AGENT } from "./service.js";
@@ -454,6 +456,7 @@ async function handleApi(
   url: URL,
   files: FileService,
   cloudAssist?: CloudAssistService,
+  opsAgent?: OpsAgentProvider,
 ): Promise<boolean> {
   const { pathname, searchParams } = url;
   const origin = requestOrigin(req, config, secureCookies);
@@ -531,6 +534,14 @@ async function handleApi(
         max_bytes: fileStorage.maxBytes,
         total_max_bytes: fileStorage.totalMaxBytes,
       },
+      // Only capability metadata: never expose base URLs, commands or keys.
+      ops_agent: {
+        enabled: Boolean(config.opsAgent?.enabled),
+        available: Boolean(config.opsAgent?.available),
+        provider: config.opsAgent?.provider ?? null,
+        capabilities: config.opsAgent?.enabled ? config.opsAgent.capabilities : [],
+        missing: (config.opsAgent?.missing ?? []).map((item) => item.key),
+      },
     });
     return true;
   }
@@ -576,6 +587,89 @@ async function handleApi(
   }
 
   // ------------------------------------------------------------ 服务器助理面板（仅 human）
+
+  // 可插拔运维智能体：只接受提示词与上下文，不接收任何密钥或命令。
+  // 未配置/配置不完整时返回 503 并列出缺失键名，绝不把配置值回显给前端。
+  if (pathname === "/api/ops/agent/chat") {
+    requirePermission(identity, "ops.run");
+    if (req.method !== "POST") {
+      res.writeHead(405, { allow: "POST" });
+      res.end();
+      return true;
+    }
+    const unavailable = describeOpsAgentUnavailable(config.opsAgent);
+    if (!opsAgent) {
+      throw new BusError("INTERNAL", unavailable.message, 503, {
+        missing: unavailable.missing,
+      });
+    }
+    const body = (await readBody(req, Math.min(config.maxBodyBytes, MAX_JSON_BYTES))) as
+      | Record<string, unknown>
+      | null;
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
+      throw new BusError("INVALID_ARGUMENT", "body must be a JSON object");
+    }
+    const prompt = typeof body.prompt === "string" ? body.prompt.trim() : "";
+    if (!prompt) {
+      throw new BusError("INVALID_ARGUMENT", "prompt must be a non-empty string");
+    }
+    if (Buffer.byteLength(prompt, "utf8") > 64 * 1024) {
+      throw new BusError("INVALID_ARGUMENT", "prompt is too large");
+    }
+    let context: Record<string, unknown> | undefined;
+    if (body.context !== undefined) {
+      if (
+        !body.context ||
+        typeof body.context !== "object" ||
+        Array.isArray(body.context)
+      ) {
+        throw new BusError("INVALID_ARGUMENT", "context must be a JSON object");
+      }
+      context = body.context as Record<string, unknown>;
+    }
+    const history: Array<{ role: "user" | "assistant"; content: string }> = [];
+    if (Array.isArray(body.history)) {
+      for (const item of body.history.slice(-20)) {
+        if (!item || typeof item !== "object") continue;
+        const role = (item as { role?: unknown }).role;
+        const content = (item as { content?: unknown }).content;
+        if (
+          (role === "user" || role === "assistant") &&
+          typeof content === "string" &&
+          content.trim()
+        ) {
+          history.push({ role, content });
+        }
+      }
+    }
+
+    const startedAt = Date.now();
+    try {
+      const reply = await opsAgent.complete({ prompt, context, history });
+      log("info", "ops_agent_reply", {
+        provider: reply.provider,
+        latency_ms: Date.now() - startedAt,
+        prompt_bytes: Buffer.byteLength(prompt, "utf8"),
+        reply_bytes: Buffer.byteLength(reply.content, "utf8"),
+      });
+      writeJson(res, 200, {
+        reply: reply.content,
+        provider: reply.provider,
+        model: reply.model ?? null,
+        capabilities: [...opsAgent.capabilities],
+      });
+    } catch (error) {
+      // Log only metadata; provider messages are sanitized before we get here.
+      log("warn", "ops_agent_failed", {
+        provider: opsAgent.provider,
+        latency_ms: Date.now() - startedAt,
+        code: isBusError(error) ? error.code : "INTERNAL",
+      });
+      if (isBusError(error)) throw error;
+      throw new BusError("INTERNAL", "运维智能体调用失败", 502);
+    }
+    return true;
+  }
 
   if (pathname === "/api/ops/run") {
     requirePermission(identity, "ops.run");
@@ -1565,6 +1659,7 @@ export async function handleWebRequest(
   url: URL,
   files: FileService,
   cloudAssist?: CloudAssistService,
+  opsAgent?: OpsAgentProvider,
 ): Promise<boolean> {
   applySecurityHeaders(res);
 
@@ -1619,6 +1714,7 @@ export async function handleWebRequest(
       url,
       files,
       cloudAssist,
+      opsAgent,
     );
   } catch (error) {
     if (res.headersSent) {

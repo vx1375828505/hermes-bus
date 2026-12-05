@@ -70,6 +70,17 @@ Ops panel / Aliyun Cloud Assistant:
   ALIYUN_REGION_ID / ALIYUN_INSTANCE_ID           Required unless detected
                                                  from metadata / EC2-style env
 
+Ops agent (optional, disabled by default):
+  BUS_OPS_AGENT_ENABLED       true to show the ops-agent panel (default false)
+  BUS_OPS_AGENT_PROVIDER      openai | command
+  BUS_OPS_AGENT_CAPABILITIES  chat,command (default: chat for openai; both for command)
+  BUS_OPS_AGENT_BASE_URL / BUS_OPS_AGENT_MODEL / BUS_OPS_AGENT_API_KEY
+                              OpenAI-compatible provider (API key optional for local servers)
+  BUS_OPS_AGENT_COMMAND       Shell template using {prompt}; stdout becomes the reply
+  BUS_OPS_AGENT_COMMAND_CWD   Optional working directory for the command agent
+  BUS_OPS_AGENT_SYSTEM_PROMPT / BUS_OPS_AGENT_TIMEOUT_MS / BUS_OPS_AGENT_MAX_OUTPUT_BYTES
+                              Shared tuning; checks are reported by --self-check
+
 Agent callback (agents.json):
   callback_url / callback_socket   Local HTTP endpoint or unix socket path
   callback_secret                  Optional signing secret (defaults to BUS_ACCESS_KEY, then token)
@@ -191,6 +202,16 @@ async function runSelfCheck(args: { transport?: TransportKind; json: boolean }):
           entries: result.entries,
           missing: result.missing,
           fatalMissing: result.fatalMissing,
+          // Sanitized summary only: never include keys, URLs or command templates.
+          opsAgent: result.config.opsAgent
+            ? {
+                enabled: result.config.opsAgent.enabled,
+                available: result.config.opsAgent.available,
+                provider: result.config.opsAgent.provider ?? null,
+                capabilities: result.config.opsAgent.capabilities,
+                missing: result.config.opsAgent.missing.map((item) => item.key),
+              }
+            : null,
           cloud,
           port: { host: result.config.host, port: result.config.port, state: portState },
         },
