@@ -27,7 +27,7 @@
 
 ```bash
 git clone https://github.com/vx1375828505/hermes-bus.git
-cd mcp-agent-group-bus
+cd hermes-bus
 
 ./setup.sh --check --mode docker --port 8787
 ./setup.sh --mode docker --port 8787

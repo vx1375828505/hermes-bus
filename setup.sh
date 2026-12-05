@@ -48,7 +48,7 @@ usage() {
 用法: ./setup.sh [选项]
 
   --check, --doctor       只读自检，不写文件、不启动服务
-  --stop                  停止本目录启动的实例（进程/SELinux 之外的 docker/systemd 见文档）
+  --stop                  停止本目录对应的实例（process/Docker/systemd）
   --mode auto|systemd|docker|process
                           启动方式；默认 auto（systemd > docker > process）
   --port <1-65535>        HTTP 端口，默认取 .env 的 BUS_PORT，再默认 8787
@@ -207,6 +207,7 @@ ENV_HOST=""
 ENV_AUTH=""
 ENV_ACCESS_KEY=""
 ENV_AGENTS_FILE=""
+ENV_AGENTS_INLINE=""
 ENV_HOST_AGENTS_FILE=""
 ENV_DATA_DIR=""
 ENV_HOST_DATA_DIR=""
@@ -221,6 +222,7 @@ if [ "$ENV_EXISTS" -eq 1 ]; then
   ENV_AUTH="$(env_get "$ENV_FILE" BUS_AUTH_MODE)"
   ENV_ACCESS_KEY="$(env_get "$ENV_FILE" BUS_ACCESS_KEY)"
   ENV_AGENTS_FILE="$(env_get "$ENV_FILE" BUS_AGENTS_FILE)"
+  ENV_AGENTS_INLINE="$(env_get "$ENV_FILE" BUS_AGENTS)"
   ENV_HOST_AGENTS_FILE="$(env_get "$ENV_FILE" BUS_HOST_AGENTS_FILE)"
   ENV_SERVICE_NAME="$(env_get "$ENV_FILE" BUS_SERVICE_NAME)"
   ENV_TLS_CERT="$(env_get "$ENV_FILE" BUS_TLS_CERT)"
@@ -352,8 +354,8 @@ curl_health() {
 }
 
 run_config_report() {
-  [ -n "$NODE_BIN" ] && [ -f "$APP_DIR/dist/config.js" ] && [ -f "$APP_DIR/scripts/config-report.mjs" ] || return 1
-  ( cd "$APP_DIR" && "$NODE_BIN" scripts/config-report.mjs )
+  [ -n "$NODE_BIN" ] && [ -f "$APP_DIR/dist/cli.js" ] || return 1
+  ( cd "$APP_DIR" && "$NODE_BIN" dist/cli.js --self-check --transport http )
 }
 
 # ---- 自检（只读） ----
@@ -362,7 +364,11 @@ print_effective_config() {
   section "当前生效配置"
   if [ "$ENV_EXISTS" -eq 1 ]; then
     log "配置文件     $ENV_FILE"
-    log "传输/监听    ${ENV_PORT:-8787} 端口，host=${ENV_HOST:-127.0.0.1}"
+    if [ -n "$ENV_PUBLISH_PORT" ] && [ "$ENV_PUBLISH_PORT" != "$ENV_PORT" ]; then
+      log "传输/监听    容器内 ${ENV_PORT:-8787}，宿主发布 ${ENV_PUBLISH_PORT}，host=${ENV_HOST:-0.0.0.0}"
+    else
+      log "传输/监听    ${ENV_PORT:-8787} 端口，host=${ENV_HOST:-127.0.0.1}"
+    fi
     log "数据目录     $DATA_DIR"
     log "成员文件     $AGENTS_PATH"
     log "鉴权模式     ${ENV_AUTH:-none}"
@@ -476,7 +482,17 @@ check_environment() {
         log "访问口令     已配置"
       fi
     fi
-    if [ ! -f "$AGENTS_PATH" ]; then
+    if [ -z "$ENV_AGENTS_FILE" ] && [ -n "$ENV_AGENTS_INLINE" ]; then
+      if [ -n "$NODE_BIN" ]; then
+        if "$NODE_BIN" -e 'const list=JSON.parse(process.argv[1]);if(!Array.isArray(list)||!list.length)throw new Error("empty");console.log(`成员 ${list.length} 个（内联 BUS_AGENTS；自助接入不可用）`)' "$ENV_AGENTS_INLINE"; then
+          true
+        else
+          block "BUS_AGENTS 不是合法的非空 JSON 数组"
+        fi
+      else
+        warn "使用内联 BUS_AGENTS；没有 node，跳过 JSON 校验"
+      fi
+    elif [ ! -f "$AGENTS_PATH" ]; then
       block "BUS_AGENTS_FILE 指向的成员文件不存在：$AGENTS_PATH"
     else
       if [ -n "$NODE_BIN" ]; then
@@ -870,6 +886,14 @@ verify_instance() {
   fi
   log "healthz      $(curl_health)"
 
+  if [ "$MODE" = docker ]; then
+    if docker exec "mcp-bus-$PORT" node dist/cli.js --self-check --transport http >/dev/null 2>&1; then
+      log "容器内自检   通过"
+    else
+      warn "容器内配置自检未通过；执行 docker exec mcp-bus-$PORT node dist/cli.js --self-check 查看"
+    fi
+  fi
+
   local base_scheme="http" base
   if [ -n "${ENV_TLS_CERT:-}" ]; then base_scheme="https"; fi
   base="$base_scheme://$CHECK_HOST:$PORT"
@@ -982,12 +1006,16 @@ fi
 
 if [ "$CHECK_ONLY" -eq 1 ]; then
   check_environment
-  if [ -f "$APP_DIR/dist/config.js" ] && [ -f "$ENV_FILE" ]; then
+  if [ "$MODE" = docker ] && [ "$ENV_EXISTS" -eq 1 ]; then
+    log ""
+    log "Docker 模式的业务路径是容器内路径（/app/...），宿主机上的 --self-check 不适用。"
+    log "容器运行后可用：docker exec mcp-bus-$PORT node dist/cli.js --self-check"
+  elif [ -f "$APP_DIR/dist/cli.js" ] && [ -f "$ENV_FILE" ]; then
     section "应用配置自检"
-    run_config_report || warn "应用配置自检未通过（见上方）；先处理缺失项"
+    run_config_report || { warn "应用配置自检未通过（见上方）；先处理缺失项"; BLOCKING=1; }
   else
     log ""
-    log "提示：完整配置自检需要先构建；运行 ./setup.sh 后会自动输出。"
+    log "提示：完整配置自检需要先生成 .env 并构建；运行 ./setup.sh 后会自动输出。"
   fi
   if [ "$BLOCKING" -ne 0 ]; then
     log ""
@@ -1011,8 +1039,13 @@ ensure_dirs
 
 build_app
 
-section "应用配置自检"
-run_config_report || die "应用配置自检未通过；修正 .env 后重跑"
+if [ "$MODE" = docker ]; then
+  section "应用配置自检"
+  log "Docker 模式：跳过宿主机路径自检（配置里的 /app/... 只在容器内有效）；启动后在容器内验证。"
+else
+  section "应用配置自检"
+  run_config_report || die "应用配置自检未通过；修正 .env 后重跑"
+fi
 
 section "启动"
 case "$MODE" in

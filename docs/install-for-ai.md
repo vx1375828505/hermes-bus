@@ -19,7 +19,7 @@
 
 ```bash
 git clone https://github.com/vx1375828505/hermes-bus.git
-cd mcp-agent-group-bus
+cd hermes-bus
 
 ./setup.sh --check          # 只读自检：环境、端口、配置、缺失项
 #   看到 [阻塞]：先处理
@@ -261,6 +261,11 @@ sudo systemctl restart mcp-agent-group-bus-18787
 
 - 生成 `docker-compose.override.yml`（已 gitignore），容器名 `mcp-bus-<端口>`，Compose 项目名 `mcp-agent-group-bus-<端口>`，避免与已有容器冲突。
 - 数据目录挂到容器 `/app/data`，`agents.json` 以**可写**方式挂到 `/app/agents.json`（自助接入需要写回）。
+- Docker 模式下 `.env` 里是容器内路径，宿主机不要跑 `--self-check`；启动后脚本会在容器内执行 `node dist/cli.js --self-check`，也可以手动：
+
+  ```bash
+  docker exec mcp-bus-<端口> node dist/cli.js --self-check
+  ```
 - 查看与停止：
 
 ```bash
@@ -335,10 +340,15 @@ curl -sS -X POST "http://127.0.0.1:$PORT/mcp" \
 ### 4.2 重启后数据是否还在
 
 ```bash
+# 取实际数据目录：自定义 --data-dir 或 Docker 时不要假设 ./data
+DATA_DIR="$(sed -nE 's/^BUS_HOST_DATA_DIR=(.*)$/\1/p' .env | tail -1)"
+[ -n "$DATA_DIR" ] || DATA_DIR="$(sed -nE 's/^BUS_DATA_DIR=(.*)$/\1/p' .env | tail -1)"
+DATA_DIR="${DATA_DIR:-./data}"
+
+ls -l "$DATA_DIR/bus.db" "$DATA_DIR/attachments"
 ./setup.sh --stop
 ./setup.sh                       # 同一个 .env / 数据目录
 curl -fsS "http://127.0.0.1:${PORT:-8787}/healthz"
-ls -l data/bus.db data/attachments
 ```
 
 SQLite 文件仍在、健康检查通过，就算通过。
@@ -418,7 +428,7 @@ SQLite 文件仍在、健康检查通过，就算通过。
 
 ## 10. 本次“AI 照做”验证记录
 
-验证日期：2026-12-05。验证机：Debian GNU/Linux 13，Node.js v22.23.4，普通用户（uid 1000），**没有 systemd（PID1 是 tini）、没有 Docker**。
+验证日期：2026-12-05。验证机：Debian GNU/Linux 13，Node.js v22.23.4，普通用户 `trae`（uid 1000），**没有 systemd（PID1 是 tini）、没有 Docker**。
 
 验证方式：
 
@@ -436,14 +446,22 @@ SQLite 文件仍在、健康检查通过，就算通过。
 | 再次 `--check` | 正确识别本实例占用端口、成员文件、口令、数据目录 |
 | 重复执行安装 | 识别已运行实例并跳过启动，验证仍通过 |
 | `./setup.sh --stop` | 进程停止，端口释放，数据保留 |
-| Docker 路径 | **未做运行时验证**（验证机没有 Docker）；脚本的检测、拒绝和提示逻辑已人工检查 |
-| systemd 路径 | **未做运行时验证**（验证机没有 systemd 且非 root）；单元生成逻辑与“不覆盖其他目录单元”的保护已人工检查 |
+| 重启持久化 | `--stop` 后重新 `./setup.sh`，`data/bus.db` 仍在，healthz 通过 |
+| 应用级自检 | `node dist/cli.js --self-check` 输出完整生效配置、端口、缺失项；`setup.sh` 已直接调用它 |
+| Docker 路径 | **未做真实容器验证**（验证机没有 Docker）。用假 `docker` 可执行文件走通了“检测 -> 生成 `.env`/override -> 拼装 `compose up`”并检查了 YAML；健康检查按预期失败，因为没有真实容器 |
+| systemd 路径 | **未做运行时验证**（验证机没有 systemd 且非 root）。按脚本模板生成单元后 `systemd-analyze verify` 通过 |
+
+最后又用 `git clone` 克隆**已提交的仓库**到另一个干净目录，在端口 `18790` 重跑 `--check` 和完整安装，结果一致（healthz、网页、`/api/meta`、MCP `initialize` 全部通过），随后停止并删除克隆目录。
 
 本次验证中发现并就地修复的问题：
 
 1. 首次安装时构建前没有 `dist/`，应用配置报告被跳过 → 改为构建后必定输出；
 2. 进程模式只用 `nohup` 时，父会话退出后进程在某些环境会被回收 → 改用 `setsid` 新会话启动，并等待 pid 文件落盘；
 3. 应用日志同时写文件又重定向 stderr，导致重复 → 分离 `bus.log`（应用 JSON 日志）与 `bus.stderr.log`；
-4. Docker 模式的 `.env` 使用容器路径，但自检/宿主机挂载需要宿主机路径 → 新增 `BUS_HOST_DATA_DIR` / `BUS_HOST_AGENTS_FILE`，避免检查 `/app/data` 和挂载错误。
+4. Docker 模式的 `.env` 使用容器路径，但自检/宿主机挂载需要宿主机路径 → 新增 `BUS_HOST_DATA_DIR` / `BUS_HOST_AGENTS_FILE`，避免检查 `/app/data` 和挂载错误；
+5. 第 4 节验证命令默认写死 `./data`，使用 `--data-dir` 时找不到数据库 → 改为从 `.env` 读取 `BUS_HOST_DATA_DIR` / `BUS_DATA_DIR`；
+6. Docker 模式下在宿主机跑 `--self-check` 会误报 `/app/...` 不存在 → 宿主机跳过路径自检，改为启动后在容器内执行 `node dist/cli.js --self-check`。
+
+验证用的端口是 `18787`，没有监听或占用 `8787`；没有创建、修改或重启 `/opt/mcp-agent-group-bus` 下的 systemd 单元。
 
 结论：**Linux + Node 20+ 的机器上，代理可以独立完成 process 模式安装、启动、验证和停止。** Docker 与 systemd 需要对应运行时和权限；阿里云凭据、目标实例、云安全组、隧道账号必须人类参与。

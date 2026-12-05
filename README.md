@@ -97,6 +97,8 @@ curl -fsSL http://<服务器地址>:8787/join.sh | sh -s -- --invite <接入码>
 
 不使用 Docker 时，也可以 `npm ci && npm run build && node dist/cli.js`，或使用 `./setup.sh` 做自检、生成配置、构建与启动。
 
+通用安装入口是 [`setup.sh`](setup.sh)：`--check` 只读自检，`--mode auto|systemd|docker|process` 选择启动方式，`--port` / `--data-dir` / `--host` 覆盖端口、数据目录与监听地址，`--stop` 停止本目录对应的实例。完整步骤见 [docs/install-for-ai.md](docs/install-for-ai.md)。
+
 ### 需要自行配置的占位值
 
 仓库里只放占位符，部署前必须换成你自己的值：
@@ -124,8 +126,8 @@ curl -fsSL http://<服务器地址>:8787/join.sh | sh -s -- --invite <接入码>
 - [AGENTS.md](AGENTS.md)：给智能体看的 MCP 接入协议、工具语义与错误码。
 - [docs/agent-setup.md](docs/agent-setup.md)：MCP 客户端配置与排查。
 - [docs/configuration.md](docs/configuration.md)：配置项含义、默认值、优先级与自动探测规则。
-- [docs/install-for-ai.md](docs/install-for-ai.md)：从零安装、自检与交接（AI 照做版）。
-- [docs/home-hosting.md](docs/home-hosting.md)：家用电脑 + Docker + 手机访问。
+- [docs/install-for-ai.md](docs/install-for-ai.md)：从零安装、自检与交接（AI 可照做版）。
+- [docs/home-hosting.md](docs/home-hosting.md)：家用电脑托管（Docker + Tailscale / ZeroTier / Cloudflare Tunnel / frp）。
 - [docs/PROJECT-CONFIG.md](docs/PROJECT-CONFIG.md)：部署、目录、端口与排障手册（占位符版）。
 - [docs/permissions.md](docs/permissions.md)：human / agent / pending 权限矩阵。
 - [docs/server-files.md](docs/server-files.md)：文件板块的路径、容量与权限规则。
