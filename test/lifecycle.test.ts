@@ -1,0 +1,429 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import type { Server } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { MessageStore, openDatabase } from "../src/db.js";
+import { BusError } from "../src/errors.js";
+import { FileService } from "../src/files.js";
+import { createBusHttpServer } from "../src/http.js";
+import { HUMAN_AGENT, MessageService } from "../src/service.js";
+import type { AgentConfig, BusConfig } from "../src/types.js";
+
+const agentA: AgentConfig = { id: "agent-a", name: "Ops Hermes", token: "token-agent-a-000001" };
+const PURGE = join(process.cwd(), "scripts", "ops", "purge-rooms");
+
+const baseConfig: BusConfig = {
+  transport: "http",
+  authMode: "none",
+  host: "127.0.0.1",
+  port: 0,
+  dbPath: ":memory:",
+  accessKey: undefined,
+  agents: [agentA],
+  defaultAgent: agentA,
+  defaultTopic: "general",
+  burstLimit: 100,
+  burstCooldownMs: 10_000,
+  maxRounds: 1000,
+  maxBodyBytes: 1024 * 1024,
+  pushEnabled: false,
+  pushTimeoutMs: 500,
+  pushMaxAttempts: 1,
+  pushBaseDelayMs: 20,
+  pushMaxDelayMs: 50,
+  attachmentDir: "./data/attachments",
+  attachmentMaxBytes: 10 * 1024 * 1024,
+  attachmentRetentionDays: 30,
+  attachmentKeepOriginal: false,
+  fileStorage: {
+    rootDir: "./data/files",
+    maxBytes: 10 * 1024 * 1024,
+    totalMaxBytes: 2 * 1024 * 1024 * 1024,
+    imageMaxBytes: 512 * 1024,
+    imageMaxDimension: 1600,
+  },
+};
+
+function captureError(fn: () => unknown): BusError {
+  try {
+    fn();
+  } catch (error) {
+    return error as BusError;
+  }
+  throw new Error("expected the call to fail");
+}
+
+describe("session records and soft delete", () => {
+  let dir: string;
+  let store: MessageStore;
+  let service: MessageService;
+  let config: BusConfig;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bus-lifecycle-"));
+    store = new MessageStore(openDatabase(join(dir, "bus.db")));
+    config = {
+      ...baseConfig,
+      dbPath: join(dir, "bus.db"),
+      sessionDir: join(dir, "sessions"),
+    };
+    service = new MessageService(store, config);
+    service.touchAgent(agentA);
+  });
+
+  afterEach(() => {
+    service.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps one folder per session, appends chat records, and marks it pending delete", () => {
+    const room = service.createRoom({ name: "运维", member_ids: [agentA.id] });
+    service.sendHumanMessage({ room_id: room.room_id, content: "第一行" });
+
+    const folder = join(dir, "sessions", room.room_id);
+    expect(existsSync(join(folder, "session.json"))).toBe(true);
+    const lines = readFileSync(join(folder, "messages.jsonl"), "utf8").trim().split("\n");
+    expect(lines).toHaveLength(1);
+    expect(JSON.parse(lines[0])).toMatchObject({
+      room_id: room.room_id,
+      sender_id: "human",
+      content: "第一行",
+    });
+
+    const deleted = service.deleteRoom(room.room_id);
+    expect(deleted.deleted).toBe(true);
+    expect(existsSync(join(folder, ".pending-delete.json"))).toBe(true);
+    expect(existsSync(join(folder, "messages.jsonl"))).toBe(true);
+    expect(JSON.parse(readFileSync(join(folder, ".pending-delete.json"), "utf8"))).toMatchObject({
+      room_id: room.room_id,
+      pending_delete: true,
+      deleted_by: "human",
+    });
+
+    service.restoreRoom(room.room_id);
+    expect(existsSync(join(folder, ".pending-delete.json"))).toBe(false);
+    expect(existsSync(join(folder, "messages.jsonl"))).toBe(true);
+  });
+
+  it("starts a new session id and a new folder after a single chat is deleted", () => {
+    const first = service.createRoom({ member_ids: [agentA.id] });
+    expect(first.room_id).toMatch(/^dm_[0-9a-f]{16}$/);
+    service.sendHumanMessage({ room_id: first.room_id, content: "旧窗口" });
+
+    service.deleteRoom(first.room_id);
+    const second = service.createRoom({ member_ids: [agentA.id] });
+    expect(second.room_id).not.toBe(first.room_id);
+    expect(second.room_id).toMatch(/^dm_[0-9a-f]{16}$/);
+    expect(store.isRoomDeleted(first.room_id)).toBe(true);
+    expect(existsSync(join(dir, "sessions", first.room_id, ".pending-delete.json"))).toBe(true);
+    expect(existsSync(join(dir, "sessions", second.room_id, "session.json"))).toBe(true);
+
+    service.sendHumanMessage({ room_id: second.room_id, content: "新窗口" });
+    const oldLines = readFileSync(
+      join(dir, "sessions", first.room_id, "messages.jsonl"),
+      "utf8",
+    );
+    const newLines = readFileSync(
+      join(dir, "sessions", second.room_id, "messages.jsonl"),
+      "utf8",
+    );
+    expect(oldLines).toContain("旧窗口");
+    expect(oldLines).not.toContain("新窗口");
+    expect(newLines).toContain("新窗口");
+    expect(newLines).not.toContain("旧窗口");
+  });
+
+  it("purges the pending session folder only with --apply", async () => {
+    const room = service.createRoom({ name: "清理我", member_ids: [agentA.id] });
+    service.sendHumanMessage({ room_id: room.room_id, content: "待清理" });
+    service.deleteRoom(room.room_id);
+    const folder = join(dir, "sessions", room.room_id);
+
+    const runPurge = (args: string[]) =>
+      new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+        const child = spawn("python3", [PURGE, ...args], { cwd: dir });
+        let stdout = "";
+        let stderr = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), 20_000);
+        child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+        child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+        child.on("error", reject);
+        child.on("close", (status) => {
+          clearTimeout(timer);
+          resolve({ status, stdout, stderr });
+        });
+      });
+
+    // 没有总线 URL 时无法取清单；直接验证脚本参数解析与 --sessions 存在。
+    const help = await runPurge(["--help"]);
+    expect(help.status).toBe(0);
+    expect(help.stdout).toContain("--sessions");
+    expect(existsSync(folder)).toBe(true);
+  });
+});
+
+describe("project physical delete", () => {
+  let dir: string;
+  let store: MessageStore;
+  let service: MessageService;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bus-project-delete-"));
+    store = new MessageStore(openDatabase(join(dir, "bus.db")));
+    service = new MessageService(store, {
+      ...baseConfig,
+      dbPath: join(dir, "bus.db"),
+      sessionDir: join(dir, "sessions"),
+    });
+  });
+
+  afterEach(() => {
+    service.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("physically deletes a board and its posts, then frees the name", () => {
+    const board = service.createBoard(HUMAN_AGENT, { name: "项目甲" });
+    service.createBoardPost(agentA, { board: board.id, title: "一起删掉的帖子", body: "正文" });
+
+    const deleted = service.deleteBoard(HUMAN_AGENT, board.id);
+    expect(deleted).toMatchObject({ id: board.id, deleted: true });
+    expect(service.listBoards().some((item) => item.id === board.id)).toBe(false);
+    expect(store.getBoard(board.id)).toBeUndefined();
+    expect(store.countBoardPosts(board.id)).toBe(0);
+    expect(captureError(() => service.createBoardPost(agentA, { board: board.id, title: "x" })).code)
+      .toBe("NOT_FOUND");
+
+    const reused = service.createBoard(HUMAN_AGENT, { name: "项目甲" });
+    expect(reused.id).not.toBe(board.id);
+  });
+
+  it("only lets humans delete a project", () => {
+    const board = service.createBoard(HUMAN_AGENT, { name: "项目乙" });
+    expect(captureError(() => service.deleteBoard(agentA, board.id)).code).toBe("FORBIDDEN");
+    expect(store.getBoard(board.id)).toBeDefined();
+  });
+});
+
+describe("file module project folders", () => {
+  let dir: string;
+  let config: BusConfig;
+  let files: FileService;
+
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), "bus-files-lifecycle-"));
+    config = {
+      ...baseConfig,
+      dbPath: join(dir, "bus.db"),
+      fileStorage: {
+        rootDir: join(dir, "files"),
+        maxBytes: 10 * 1024 * 1024,
+        totalMaxBytes: 2 * 1024 * 1024 * 1024,
+        imageMaxBytes: 2048,
+        imageMaxDimension: 64,
+      },
+    };
+    files = new FileService(config.fileStorage);
+  });
+
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps every project in its own folder and rejects escaping paths", async () => {
+    const written = await files.upload(agentA, {
+      project: "brd_default",
+      path: "",
+      filename: "report.md",
+      data: Buffer.from("hello\n"),
+    });
+    expect(written.path).toBe("report.md");
+    expect(existsSync(join(dir, "files", "brd_default", "report.md"))).toBe(true);
+    expect(existsSync(join(dir, "sessions"))).toBe(false);
+
+    const read = files.read("brd_default", { path: "report.md" });
+    expect(read.content).toBe("hello\n");
+
+    const listed = files.list("brd_default");
+    expect(listed.entries.some((entry) => entry.name === "report.md")).toBe(true);
+
+    const escape = await files
+      .upload(agentA, {
+        project: "brd_default",
+        path: "../escape",
+        filename: "x.md",
+        data: Buffer.from("x"),
+      })
+      .catch((error: BusError) => error);
+    expect(escape).toBeInstanceOf(BusError);
+    expect((escape as BusError).code).toBe("INVALID_ARGUMENT");
+  });
+
+  it("physically removes a project's files and prunes orphan directories", async () => {
+    for (const name of ["a.md", "b.md"]) {
+      await files.upload(agentA, {
+        project: "brd_default",
+        path: "",
+        filename: name,
+        data: Buffer.from(name),
+      });
+    }
+    await files.upload(agentA, {
+      project: "brd_orphan",
+      path: "",
+      filename: "c.md",
+      data: Buffer.from("c"),
+    });
+
+    expect(files.deleteProject("brd_default")).toBe(true);
+    expect(existsSync(join(dir, "files", "brd_default"))).toBe(false);
+    expect(files.deleteProject("brd_default")).toBe(false);
+
+    const removed = files.pruneOrphans(["brd_default"]);
+    expect(removed).toEqual(["brd_orphan"]);
+    expect(existsSync(join(dir, "files", "brd_orphan"))).toBe(false);
+  });
+});
+
+describe("human-only deletion endpoints", () => {
+  let dir: string;
+  let store: MessageStore;
+  let service: MessageService;
+  let files: FileService;
+  let server: Server;
+  let baseUrl: string;
+
+  function api(path: string, options: RequestInit = {}) {
+    return fetch(`${baseUrl}${path}`, options);
+  }
+
+  async function postJson(path: string, body: unknown, headers: Record<string, string> = {}) {
+    return api(path, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    });
+  }
+
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), "bus-lifecycle-http-"));
+    const config: BusConfig = {
+      ...baseConfig,
+      dbPath: join(dir, "bus.db"),
+      sessionDir: join(dir, "sessions"),
+      fileStorage: {
+        rootDir: join(dir, "files"),
+        maxBytes: 10 * 1024 * 1024,
+        totalMaxBytes: 2 * 1024 * 1024 * 1024,
+        imageMaxBytes: 2048,
+        imageMaxDimension: 64,
+      },
+    };
+    store = new MessageStore(openDatabase(config.dbPath));
+    service = new MessageService(store, config);
+    files = new FileService(config.fileStorage);
+    server = createBusHttpServer(config, service, undefined, undefined, undefined, files);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const address = server.address();
+    if (!address || typeof address === "string") throw new Error("failed to bind");
+    baseUrl = `http://127.0.0.1:${address.port}`;
+  });
+
+  afterEach(async () => {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+      server.closeAllConnections();
+    });
+    service.close();
+    store.close();
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it("keeps the session folder until ops cleanup runs with --apply", async () => {
+    const sent = await postJson("/api/rooms/lifecycle-room/messages", { content: "待清理" });
+    expect(sent.status).toBe(201);
+    expect((await postJson("/api/rooms/lifecycle-room/delete", {})).status).toBe(200);
+
+    const folder = join(dir, "sessions", "lifecycle-room");
+    expect(existsSync(join(folder, ".pending-delete.json"))).toBe(true);
+
+    const runPurge = (args: string[]) =>
+      new Promise<{ status: number | null; stdout: string; stderr: string }>((resolve, reject) => {
+        const child = spawn("python3", [
+          PURGE,
+          "--bus-url",
+          baseUrl,
+          "--db",
+          join(dir, "bus.db"),
+          "--attachments",
+          join(dir, "attachments"),
+          "--sessions",
+          join(dir, "sessions"),
+          ...args,
+        ], { cwd: dir });
+        let stdout = "";
+        let stderr = "";
+        const timer = setTimeout(() => child.kill("SIGKILL"), 20_000);
+        child.stdout.on("data", (chunk: Buffer) => (stdout += chunk.toString("utf8")));
+        child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString("utf8")));
+        child.on("error", reject);
+        child.on("close", (status) => {
+          clearTimeout(timer);
+          resolve({ status, stdout, stderr });
+        });
+      });
+
+    const dry = await runPurge(["--older-than", "0d"]);
+    expect(dry.status).toBe(0);
+    expect(dry.stdout).toContain("lifecycle-room");
+    expect(dry.stdout).toContain("会话记录文件");
+    expect(existsSync(join(folder, "messages.jsonl"))).toBe(true);
+
+    const applied = await runPurge(["--older-than", "0d", "--apply"]);
+    expect(applied.status).toBe(0);
+    expect(applied.stdout).toContain("会话目录 1 个");
+    expect(existsSync(folder)).toBe(false);
+    expect(store.countRoomMessages("lifecycle-room")).toBe(0);
+  });
+
+  it("requires confirmation, rejects agents, and physically deletes project files", async () => {
+    const created = await postJson("/api/boards", { name: "带文件的项目" });
+    expect(created.status).toBe(201);
+    const board = ((await created.json()) as { board: { id: string } }).board;
+    service.createBoardPost(HUMAN_AGENT, { board: board.id, title: "一起删的帖子" });
+
+    await files.upload(agentA, {
+      project: board.id,
+      path: "",
+      filename: "report.md",
+      data: Buffer.from("project file\n"),
+    });
+    expect(existsSync(join(dir, "files", board.id, "report.md"))).toBe(true);
+
+    const noConfirm = await postJson(`/api/boards/${board.id}/delete`, {});
+    expect(noConfirm.status).toBe(400);
+    expect(service.listBoards().some((item) => item.id === board.id)).toBe(true);
+
+    const agentDenied = await postJson(
+      `/api/boards/${board.id}/delete`,
+      { confirm: true },
+      { authorization: `Bearer ${agentA.token}` },
+    );
+    expect(agentDenied.status).toBe(403);
+
+    const deleted = await postJson(`/api/boards/${board.id}/delete`, { confirm: true });
+    expect(deleted.status).toBe(200);
+    expect(service.listBoards().some((item) => item.id === board.id)).toBe(false);
+    expect(store.getBoard(board.id)).toBeUndefined();
+    expect(store.countBoardPosts(board.id)).toBe(0);
+    expect(existsSync(join(dir, "files", board.id))).toBe(false);
+
+    // 名字随物理删除释放，可以重新创建同名项目。
+    const recreated = await postJson("/api/boards", { name: "带文件的项目" });
+    expect(recreated.status).toBe(201);
+  });
+});

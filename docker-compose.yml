@@ -1,0 +1,33 @@
+services:
+  bus:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: mcp-agent-group-bus:0.2.0
+    container_name: mcp-bus
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # 容器内固定监听 8787；宿主机端口由 BUS_PUBLISH_PORT 控制
+      BUS_HOST: 0.0.0.0
+      BUS_PORT: "8787"
+      BUS_DB_PATH: /app/data/bus.db
+    ports:
+      - "${BUS_PUBLISH_PORT:-8787}:8787"
+    volumes:
+      - ./data:/app/data
+      - ./certs:/app/certs:ro
+      # 使用 BUS_AGENTS_FILE 时取消下一行注释；agents.json 不要提交
+      # - ./agents.json:/app/agents.json:ro
+    # 2C2G 单机：给容器设硬上限，给 sharp 压缩图片留出峰值余量
+    mem_limit: 512m
+    memswap_limit: 1g
+    cpus: "1.0"
+    security_opt:
+      - no-new-privileges:true
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Run Hermes bus patrol once a week
+
+[Timer]
+OnCalendar=weekly
+AccuracySec=1h
+RandomizedDelaySec=30min
+Persistent=true
+Unit=hermes-bus-patrol.service
+
+[Install]
+WantedBy=timers.target

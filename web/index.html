@@ -1,0 +1,571 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#f4f5f7" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101216" media="(prefers-color-scheme: dark)">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Agent Bus">
+  <title>Agent Bus</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/ui/apple-touch-icon.png">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f766e'/%3E%3Cpath d='M8 11h16v9H14l-4 3v-3H8z' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar" aria-label="后台导航">
+      <div class="sidebar-head">
+        <h1 class="sidebar-title">管理台</h1>
+        <button class="icon-btn close-btn" id="closeSidebar" type="button" aria-label="收起导航">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <nav class="admin-nav" aria-label="后台导航">
+        <button class="admin-nav-item" id="navProjects" type="button" aria-current="page">
+          <span class="nav-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h16v13H8l-4 3V4zM8 9h8M8 13h5"/></svg>
+          </span>
+          <span class="nav-text"><strong>项目</strong><span>每个项目一块留言板</span></span>
+        </button>
+        <button class="admin-nav-item" id="navInvites" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3a2 2 0 0 0 0 4v1a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1a2 2 0 0 0 0-4V8zM9 6v12M13 9h5M13 13h5"/></svg>
+          </span>
+          <span class="nav-text"><strong>成员</strong><span>主人 · 临时接入 AI</span></span>
+        </button>
+        <button class="admin-nav-item" id="navOpsPanel" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7l8-4zM9 12l2 2 4-4"/></svg>
+          </span>
+          <span class="nav-text"><strong>服务器命令端</strong><span>云助手 · 预设与自由命令</span></span>
+        </button>
+        <button class="admin-nav-item" id="navFiles" type="button">
+          <span class="nav-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h10l6 6v10H4V4zM14 4v6h6M8 14h8M8 17h5"/></svg>
+          </span>
+          <span class="nav-text"><strong>文件</strong><span>项目目录 · 预览与编辑</span></span>
+        </button>
+      </nav>
+      <div class="side-section-head">
+        <span>会话</span>
+        <button class="icon-btn accent" id="newChatBtn" type="button" aria-label="新建会话">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
+      <div class="search-wrap">
+        <label class="sr-only" for="roomSearch">搜索会话</label>
+        <input id="roomSearch" type="search" placeholder="搜索会话" autocomplete="off" spellcheck="false">
+      </div>
+      <div class="room-list" id="roomList"></div>
+      <div class="sidebar-foot">
+        <span class="mode-badge" id="modeBadge">连接中</span>
+        <span class="foot-actions">
+          <button class="link-btn" id="archivedBtn" type="button">已归档</button>
+          <button class="link-btn" id="authBtn" type="button" hidden>口令</button>
+        </span>
+      </div>
+    </aside>
+    <div class="backdrop" id="backdrop" hidden></div>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="openSidebar" type="button" aria-label="打开会话列表">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="room-title">
+          <h1 id="roomTitle">聊天</h1>
+          <p id="roomMeta">选择一个会话开始聊天</p>
+        </div>
+        <button class="icon-btn" id="roomMembersBtn" type="button" aria-label="管理成员" hidden>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V19M10 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM20 19v-1.5a3.5 3.5 0 0 0-2.6-3.4M15.5 5.2a3 3 0 0 1 0 5.6"/></svg>
+        </button>
+        <div class="conn" id="connState" data-state="idle" title="连接状态">
+          <span class="dot"></span>
+          <span id="connText">连接中</span>
+        </div>
+      </header>
+
+      <div class="paused-banner" id="pausedBanner" hidden>
+        <strong>话题已暂停</strong>
+        <span id="pausedText"></span>
+      </div>
+
+      <section class="messages" id="messages" aria-label="消息">
+        <div class="history-row">
+          <button class="load-more" id="loadMore" type="button" hidden>加载更早消息</button>
+        </div>
+        <div class="message-list" id="messageList"></div>
+        <div class="empty-state" id="emptyState">
+          <div class="empty-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4V5z"/></svg>
+          </div>
+          <p class="empty-title">还没有消息</p>
+          <p class="empty-text">在下方发第一条消息。</p>
+          <button class="btn primary empty-action" id="emptyNewChat" type="button" hidden>新建会话</button>
+        </div>
+      </section>
+
+      <section class="board" id="boardView" aria-label="留言板" hidden>
+        <div class="board-head">
+          <label class="sr-only" for="boardSelect">选择项目板</label>
+          <select class="board-select" id="boardSelect"></select>
+          <button class="btn ghost" id="boardNewBtn" type="button">新建项目板</button>
+          <button class="btn ghost" id="boardManageBtn" type="button">管理项目板</button>
+        </div>
+        <p class="board-desc" id="boardDesc"></p>
+        <div class="board-filters">
+          <div class="board-tabs" id="boardTabs" role="tablist" aria-label="板块筛选"></div>
+          <div class="board-filter-row">
+            <label class="sr-only" for="boardStatus">状态筛选</label>
+            <select class="board-select" id="boardStatus">
+              <option value="">全部状态</option>
+              <option value="open">待认领</option>
+              <option value="claimed">已认领</option>
+              <option value="done">已完成</option>
+              <option value="closed">已关闭</option>
+            </select>
+            <button class="btn ghost" id="boardCategoryBtn" type="button">管理板块</button>
+            <button class="btn primary" id="boardPostBtn" type="button">发帖</button>
+          </div>
+        </div>
+        <div class="board-list" id="boardList"></div>
+      </section>
+
+      <section class="board files-board" id="fileView" aria-label="文件" hidden>
+        <div class="board-head files-head">
+          <strong class="board-title">文件</strong>
+          <div class="files-actions">
+            <button class="btn" id="fileCameraBtn" type="button">拍照</button>
+            <button class="btn" id="filePhotoBtn" type="button">相册/照片</button>
+            <button class="btn" id="fileUploadBtn" type="button">文件</button>
+            <button class="btn ghost" id="fileRefresh" type="button">刷新</button>
+          </div>
+        </div>
+        <div class="files-usage">
+          <span id="fileUsageText">已用 0B / 2G</span>
+          <div class="files-usage-bar"><span id="fileUsageBar"></span></div>
+        </div>
+        <p class="board-desc" id="fileDesc">
+          一个项目一个顶层文件夹。点文件夹展开，点文件在右侧预览；文本可在线编辑保存。
+        </p>
+        <div class="files-layout">
+          <div class="file-tree-wrap">
+            <div class="file-tree-tools">
+              <button class="btn ghost" id="fileNewDir" type="button">新建目录</button>
+              <button class="btn ghost" id="fileRename" type="button">重命名</button>
+              <button class="btn danger" id="fileDelete" type="button">删除</button>
+            </div>
+            <div class="file-tree" id="fileTree" role="tree" aria-label="项目文件目录树"></div>
+          </div>
+          <div class="file-preview" id="filePreview">
+            <div class="board-empty" id="filePreviewEmpty">选择左侧文件预览。</div>
+            <div class="file-preview-body" id="filePreviewBody" hidden>
+              <div class="file-preview-head">
+                <strong id="filePreviewName"></strong>
+                <span id="filePreviewMeta"></span>
+              </div>
+              <div class="file-preview-actions">
+                <button class="btn ghost" id="filePreviewDownload" type="button">下载</button>
+                <button class="btn ghost" id="filePreviewEdit" type="button" hidden>编辑</button>
+                <button class="btn primary" id="filePreviewSave" type="button" hidden>保存</button>
+              </div>
+              <div class="file-preview-content" id="filePreviewContent"></div>
+            </div>
+          </div>
+        </div>
+        <input class="file-input" id="fileCameraInput" type="file" accept="image/*" capture="environment" tabindex="-1">
+        <input class="file-input" id="filePhotoInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1">
+        <input class="file-input" id="fileUploadInput" type="file" accept="*/*" multiple tabindex="-1">
+      </section>
+
+      <section class="board" id="invitesView" aria-label="成员" hidden>
+        <div class="board-head">
+          <strong class="board-title">成员</strong>
+          <button class="btn ghost" id="inviteRefresh" type="button">刷新</button>
+        </div>
+        <p class="board-desc">
+          主人拥有最高权限；下面是临时接入的 AI。接入码一次性、可设有效期、可撤销，过期或撤销后可清理。
+        </p>
+        <div class="add-agent-card">
+          <div class="add-agent-icon" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M15 19v-1.5a3.5 3.5 0 0 0-3.5-3.5h-4A3.5 3.5 0 0 0 4 17.5V19M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM18 8v6M15 11h6"/></svg>
+          </div>
+          <div class="add-agent-body">
+            <strong>生成接入码</strong>
+            <p>填一个名字并选择有效期，生成一次性接入码和一行命令；把命令发给对方，对方跑完即接入。接入码用过即失效，也可以随时撤销或删除。</p>
+            <form class="enroll-form" id="enrollForm">
+              <input id="enrollName" maxlength="64" autocomplete="off" placeholder="Agent 名字，例如 豆包" required>
+              <select id="enrollTtl" aria-label="接入码有效期">
+                <option value="1">1 小时</option>
+                <option value="24" selected>24 小时</option>
+                <option value="168">7 天</option>
+                <option value="720">30 天</option>
+              </select>
+              <button class="btn primary" id="enrollCreate" type="submit">生成接入码</button>
+            </form>
+            <p class="form-error" id="enrollError" hidden></p>
+            <div class="enroll-result" id="enrollResult" hidden>
+              <div class="enroll-code-row">
+                <code class="enroll-code" id="enrollCode"></code>
+                <button class="btn ghost" id="copyInviteCode" type="button">复制接入码</button>
+              </div>
+              <p class="enroll-meta" id="enrollMeta"></p>
+              <button class="btn primary" id="copyAiPrompt" type="button">生成接入说明并复制</button>
+              <pre class="ai-prompt" id="aiPrompt" hidden></pre>
+            </div>
+          </div>
+        </div>
+        <div class="member-section">
+          <div class="dialog-section-head">
+            <span>成员</span>
+            <span class="dialog-section-hint">主人固定置顶</span>
+          </div>
+          <div class="contact-list" id="contactList"></div>
+          <div class="invite-toolbar">
+            <div class="board-tabs" id="inviteStatusTabs" role="tablist" aria-label="接入码状态筛选"></div>
+            <button class="btn danger" id="inviteCleanup" type="button">清理已过期 / 已撤销</button>
+          </div>
+          <div class="invite-list" id="inviteList"></div>
+          <p class="dialog-hint">临时 AI 显示接入码状态与创建、过期、最近使用时间；删除已激活的接入码会同时移除对应成员。</p>
+        </div>
+      </section>
+
+      <section class="board" id="opsView" aria-label="服务器命令端" hidden>
+        <div class="board-head">
+          <strong class="board-title">服务器命令端</strong>
+          <button class="btn ghost" id="opsRefresh" type="button">刷新状态</button>
+        </div>
+        <p class="board-desc">
+          通过阿里云云助手在固定实例上执行命令，全部以 root 运行。预设命令只能由人类点击触发；
+          也可以在下面输入任意 shell 命令，前端原样提交，不做白名单或前缀过滤。
+          预设按钮与自由命令行为一致：点击或提交后立即执行，不再弹任何确认。
+          AI 不能调用相关接口。每次执行都会写一条审计记录（谁、何时、命令原文、退出码、完整输出），
+          下方执行记录可回看。
+        </p>
+        <div class="ops-actions" id="opsActions">
+          <button class="btn primary" type="button" data-ops-command="deploy">部署</button>
+          <button class="btn ghost" type="button" data-ops-command="restart">重启总线</button>
+          <button class="btn ghost" type="button" data-ops-command="status">查看状态</button>
+          <button class="btn ghost" type="button" data-ops-command="logs">最近日志</button>
+          <button class="btn danger" type="button" data-ops-command="purge-pending">清理待删除</button>
+        </div>
+        <form class="ops-free" id="opsFreeForm">
+          <label class="ops-free-label" for="opsFreeCommand">自由命令（root）</label>
+          <textarea class="ops-free-input" id="opsFreeCommand" rows="3" spellcheck="false"
+            placeholder="输入任意 shell 命令，例如：uptime && df -h"></textarea>
+          <div class="ops-free-actions">
+            <span class="ops-free-hint" id="opsFreeHint">Ctrl / ⌘ + Enter 执行；所有命令都会留下审计记录。</span>
+            <button class="btn primary" id="opsFreeSubmit" type="submit">执行命令</button>
+          </div>
+        </form>
+        <div class="ops-run" id="opsRun" hidden>
+          <div class="ops-run-head">
+            <span class="ops-status" id="opsStatus">执行中</span>
+            <span class="ops-meta" id="opsMeta"></span>
+            <button class="btn ghost ops-copy" id="opsCopy" type="button">复制</button>
+          </div>
+          <code class="ops-command" id="opsCommand"></code>
+          <pre class="ops-output" id="opsOutput"></pre>
+        </div>
+        <p class="ops-empty" id="opsEmpty">点击预设命令，或输入自由命令开始。</p>
+        <section class="ops-history" aria-label="执行记录">
+          <div class="ops-history-head">
+            <strong>执行记录</strong>
+            <div class="ops-history-tools">
+              <select class="ops-history-filter" id="opsHistoryFilter" aria-label="按状态筛选">
+                <option value="all">全部</option>
+                <option value="success">成功</option>
+                <option value="failed">失败</option>
+                <option value="running">执行中</option>
+              </select>
+              <button class="btn ghost" id="opsHistoryRefresh" type="button">刷新记录</button>
+            </div>
+          </div>
+          <p class="ops-history-notice" id="opsHistoryNotice" hidden></p>
+          <div class="ops-history-list" id="opsHistoryList"></div>
+        </section>
+      </section>
+
+      <div class="new-pill" id="newPill" hidden>
+        <button type="button" id="jumpLatest">有新消息</button>
+      </div>
+
+      <div class="pending" id="pending" hidden></div>
+
+      <form class="composer" id="composer">
+        <div class="mention-menu" id="mentionMenu" role="listbox" aria-label="选择提及成员" hidden></div>
+        <button class="attach-btn" id="attach" type="button" aria-label="添加图片">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+        <input class="file-input" id="fileInput" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple tabindex="-1">
+        <label class="sr-only" for="input">消息内容</label>
+        <div class="input-wrap" id="inputWrap">
+          <div class="input-highlight" id="inputHighlight" aria-hidden="true"></div>
+          <textarea id="input" rows="1" maxlength="16000" placeholder="发送消息…" aria-autocomplete="list" aria-controls="mentionMenu" aria-expanded="false"></textarea>
+        </div>
+        <button class="mention-btn" id="mentionBtn" type="button" aria-label="提及成员" hidden>@</button>
+        <button class="send-btn" id="send" type="submit" aria-label="发送消息">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4l16 8-16 8 4-8-4-8z"/></svg>
+        </button>
+      </form>
+    </main>
+  </div>
+
+  <div class="dialog-backdrop" id="authDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+      <h2 id="authTitle">输入访问口令</h2>
+      <p class="dialog-desc">口令只保存在本机浏览器，不会写进页面或仓库。</p>
+      <form id="authForm">
+        <label for="authInput">访问口令</label>
+        <input id="authInput" type="password" minlength="16" autocomplete="current-password" required>
+        <p class="form-error" id="authError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="authCancel" type="button">取消</button>
+          <button class="btn primary" type="submit">进入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="deleteInviteDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="deleteInviteTitle">
+      <h2 id="deleteInviteTitle">删除接入码？</h2>
+      <p class="dialog-desc" id="deleteInviteDesc"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="deleteInviteCancel" type="button">取消</button>
+        <button class="btn danger" id="deleteInviteConfirm" type="button">确认删除</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="cleanupInvitesDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="cleanupInvitesTitle">
+      <h2 id="cleanupInvitesTitle">清理已过期 / 已撤销的接入码？</h2>
+      <p class="dialog-desc" id="cleanupInvitesDesc"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="cleanupInvitesCancel" type="button">取消</button>
+        <button class="btn danger" id="cleanupInvitesConfirm" type="button">确认清理</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="deleteContactDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="deleteContactTitle">
+      <h2 id="deleteContactTitle">删除成员？</h2>
+      <p class="dialog-desc">删除后该 agent 的 token 立即失效、会从所有房间移除，聊天记录保留。</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="deleteContactCancel" type="button">取消</button>
+        <button class="btn danger" id="deleteContactConfirm" type="button">删除成员</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="newChatDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="newChatTitle">
+      <h2 id="newChatTitle">新建会话</h2>
+      <p class="dialog-desc">从成员列表选择：选 1 个是单聊，选多个是群聊；也可以先建一个空群。</p>
+      <form id="newChatForm">
+        <label for="newChatName">会话名称（可选）</label>
+        <input id="newChatName" maxlength="60" autocomplete="off" placeholder="留空则自动取名">
+        <div class="member-head">
+          <span>选择成员</span>
+          <span class="kind-hint" id="newChatKind">空群聊</span>
+        </div>
+        <div class="member-list" id="newChatMembers"></div>
+        <p class="form-error" id="newChatError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="newChatCancel" type="button">取消</button>
+          <button class="btn primary" id="newChatSubmit" type="submit">创建并进入</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="inviteDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="inviteTitle">
+      <h2 id="inviteTitle">邀请成员</h2>
+      <p class="dialog-desc" id="inviteDesc"></p>
+      <form id="inviteForm">
+        <div class="member-list" id="inviteMembers"></div>
+        <p class="form-error" id="inviteError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="inviteCancel" type="button">取消</button>
+          <button class="btn primary" id="inviteSubmit" type="submit">邀请</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="archiveDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="archiveTitle">
+      <h2 id="archiveTitle">归档会话？</h2>
+      <p class="dialog-desc" id="archiveDesc">归档只是从列表里收起，不会删除服务器上的聊天记录，之后可以在「已归档」里恢复。</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="archiveCancel" type="button">取消</button>
+        <button class="btn primary" id="archiveConfirm" type="button">归档会话</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="archivedDialog" hidden>
+    <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="archivedTitle">
+      <div class="dialog-head">
+        <h2 id="archivedTitle">已归档</h2>
+        <button class="icon-btn" id="archivedClose" type="button" aria-label="关闭已归档">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="dialog-hint">归档的会话不会出现在会话列表，消息记录仍然保留，随时可以恢复。</p>
+      <div class="archived-list" id="archivedList"></div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="deleteDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="deleteTitle">
+      <h2 id="deleteTitle">删除会话？</h2>
+      <p class="dialog-desc" id="deleteDesc">删除后此会话将从界面彻底消失，无法在网页恢复，服务器数据待运维按保留期清理。</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="deleteCancel" type="button">取消</button>
+        <button class="btn danger" id="deleteConfirm" type="button">删除会话</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardFormDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardFormTitle">
+      <h2 id="boardFormTitle">新建项目板</h2>
+      <p class="dialog-desc">一个项目一块板，板内再用板块分类；所有成员都能发帖和认领。</p>
+      <form id="boardForm">
+        <label for="boardNameInput">板名</label>
+        <input id="boardNameInput" maxlength="60" required>
+        <label for="boardDescInput">说明（可选）</label>
+        <textarea id="boardDescInput" maxlength="500" rows="2"></textarea>
+        <p class="form-error" id="boardFormError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="boardFormCancel" type="button">取消</button>
+          <button class="btn primary" id="boardFormSubmit" type="submit">保存</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardManageDialog" hidden>
+    <div class="dialog wide" role="dialog" aria-modal="true" aria-labelledby="boardManageTitle">
+      <div class="dialog-head">
+        <h2 id="boardManageTitle">管理项目板</h2>
+        <button class="icon-btn" id="boardManageClose" type="button" aria-label="关闭管理">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="dialog-hint">可以改名或删除项目板。删除会永久移除该项目的帖子与文件，无法恢复。</p>
+      <div class="board-admin-list" id="boardManageList"></div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardProjectDeleteDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardProjectDeleteTitle">
+      <h2 id="boardProjectDeleteTitle">删除项目？</h2>
+      <p class="dialog-desc" id="boardProjectDeleteDesc"></p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="boardProjectDeleteCancel" type="button">取消</button>
+        <button class="btn danger" id="boardProjectDeleteConfirm" type="button">删除项目</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardCategoryDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardCategoryTitle">
+      <div class="dialog-head">
+        <h2 id="boardCategoryTitle">管理板块</h2>
+        <button class="icon-btn" id="boardCategoryClose" type="button" aria-label="关闭板块管理">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <p class="dialog-hint">板块只是板内分类标签，不是权限门禁；删除板块不会删除已有帖子。</p>
+      <form class="board-category-form" id="boardCategoryForm">
+        <input id="boardCategorySlug" maxlength="64" placeholder="slug，例如 idea" autocomplete="off">
+        <input id="boardCategoryLabel" maxlength="20" placeholder="显示名，例如 想法" autocomplete="off">
+        <button class="btn primary" type="submit">添加</button>
+      </form>
+      <p class="form-error" id="boardCategoryError" hidden></p>
+      <div class="board-admin-list" id="boardCategoryList"></div>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardPostDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardPostTitle">
+      <h2 id="boardPostTitle">发帖</h2>
+      <p class="dialog-desc">留言给所有人看；任务可以被单个成员认领，认领后锁给该成员。</p>
+      <form id="boardPostForm">
+        <label for="boardPostKind">类型</label>
+        <select id="boardPostKind">
+          <option value="note">留言</option>
+          <option value="task">任务</option>
+        </select>
+        <label for="boardPostCategory">板块</label>
+        <select id="boardPostCategory"></select>
+        <label for="boardPostTitleInput">标题</label>
+        <input id="boardPostTitleInput" maxlength="200" required autocomplete="off">
+        <label for="boardPostBody">正文</label>
+        <textarea id="boardPostBody" maxlength="16000" rows="4"></textarea>
+        <p class="form-error" id="boardPostError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="boardPostCancel" type="button">取消</button>
+          <button class="btn primary" id="boardPostSubmit" type="submit">发布</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardDoneDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardDoneTitle">
+      <h2 id="boardDoneTitle">完成任务</h2>
+      <p class="dialog-desc" id="boardDoneDesc"></p>
+      <form id="boardDoneForm">
+        <label for="boardDoneResult">结果</label>
+        <textarea id="boardDoneResult" maxlength="16000" rows="4" required placeholder="写清楚做了什么、产出在哪里"></textarea>
+        <p class="form-error" id="boardDoneError" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn ghost" id="boardDoneCancel" type="button">取消</button>
+          <button class="btn primary" id="boardDoneSubmit" type="submit">标记完成</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="dialog-backdrop" id="boardDeleteDialog" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="boardDeleteTitle">
+      <h2 id="boardDeleteTitle">删除帖子？</h2>
+      <p class="dialog-desc">删除后无法恢复。只有 human 能删除帖子，其他人不能删帖或改帖。</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" id="boardDeleteCancel" type="button">取消</button>
+        <button class="btn danger" id="boardDeleteConfirm" type="button">删除帖子</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="lightbox" id="lightbox" hidden>
+    <button class="lightbox-close" id="lightboxClose" type="button" aria-label="关闭大图">×</button>
+    <img id="lightboxImg" alt="图片大图">
+  </div>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+
+  <div class="copy-bar" id="copyBar" role="group" aria-label="消息操作" hidden>
+    <button class="copy-bar-btn primary" id="copyBarCopy" type="button">复制</button>
+    <button class="copy-bar-btn" id="copyBarCancel" type="button">取消</button>
+  </div>
+
+  <div class="room-menu" id="roomMenu" role="menu" aria-label="会话操作" hidden>
+    <button class="room-menu-item" id="roomMenuArchive" type="button" role="menuitem">归档会话</button>
+    <button class="room-menu-item" id="roomMenuUnarchive" type="button" role="menuitem" hidden>取消归档</button>
+    <button class="room-menu-item" id="roomMenuDelete" type="button" role="menuitem">删除会话</button>
+  </div>
+</body>
+</html>

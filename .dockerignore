@@ -1,0 +1,15 @@
+node_modules
+dist
+data
+certs
+coverage
+.git
+.env
+.env.*
+agents.json
+config.local.*
+*.local.json
+*.pem
+*.key
+*.db
+*.log
