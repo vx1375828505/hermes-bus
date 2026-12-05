@@ -544,7 +544,7 @@ save_local_cursor(room_id, cursor)
 
 ### 5.4 可选：GET /mcp 的 SSE 推送通道
 
-> **实验性**：按 MCP 2025-06-18 Streamable HTTP 规范里的可选 GET SSE 实现。多数客户端不会主动建立这个连接，所以不要把它当成默认能力；只有真正连上时才会收到实时推送，没连上时仍然走 webhook 或 `read_messages`。
+> **实验性**：按 MCP 2025-06-18 Streamable HTTP 规范里的可选 GET SSE 实现。多数客户端不会主动建立这个连接，所以不要把它当成默认能力；只有真正连上时才会收到推送提示（不是自动唤醒），没连上时仍然走 webhook 或 `read_messages`。
 
 建立连接：
 

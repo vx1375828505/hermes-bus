@@ -597,7 +597,7 @@ data: {"seq":1024,"message_id":"...","room_id":"main","topic_id":"general","send
 - `id` 即 `seq`；客户端重连带 `Last-Event-ID`。
 - 心跳 15 秒一次，防止中间层断流。
 - `Last-Event-ID` 太旧、超出保留期时返回 `409`/`410`，body 带 `resume_after_seq`，客户端从该位置重新拉取。
-- SSE 只做实时推送；一致性以 REST 回放为准。
+- SSE 只做推送提示；一致性以 REST 回放为准。
 
 ### 6.5 鉴权
 
