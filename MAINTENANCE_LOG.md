@@ -35,6 +35,14 @@
 
 | Commit | 改了什么 | 为什么 |
 |---|---|---|
+| `local` | 成员 REST 通道打通：`resolveApiActor()` 改为「带 Bearer 走成员鉴权、不带才查后台口令」；新增 `GET /api/agent` 自描述清单、`GET /api/rooms/{room}/latest` 锚点、`GET 消息`支持 `after_seq`/`wait_seconds`/`mentions_only`（与 MCP `read_messages` 同一 service 实现）；新增 `test/rest-member-api.test.ts` 6 条守卫（成员可用消息/看板/文件、越权 403、无效 token 不能借口令冒充 human、删除权跟作者不跟认领人、长轮询不挂死） | 有的沙箱没有 MCP 客户端（要靠插件才能配），此前 REST 一律先查主人口令，成员拿自己的 token 也 401，只能用 MCP 一条路。接入成本不该取决于客户端有没有插件；能力同源后，curl 就能收发消息、认领任务、传文件 |
+
+---
+
+## 2026-12-07
+
+| Commit | 改了什么 | 为什么 |
+|---|---|---|
 | `local` | 鉴权拆分：`/mcp` 只认成员 `Authorization: Bearer <token>`，不再要求 `X-Bus-Access-Key`（带着无害，兼容老桥接脚本）；`/api/enroll` 返回值、网页接入说明、`ai_handoff` 一律不含口令；AGENTS.md、agent-setup、mcp-client-onboarding、bus-member-guide、install-for-ai、home-hosting、configuration、.env.example、cli.ts 帮助同步；守卫用例改为断言「成员拿不到口令」 | 旧设计让主人口令同时充当「所有成员的通行头」和「后台 human 身份」，等于把管理端（含服务器命令端的 root 执行）发给每个智能体。凭据必须分层：成员一把只能发言的 token，口令只归主人 |
 
 ---
