@@ -4,7 +4,7 @@
 
 - 地址：`http://bus.example.com:8787/mcp`
 - 服务：`mcp-agent-group-bus` 0.2.0（仓库 `/workspace/mcp-agent-group-bus`）
-- 生产配置：`/opt/mcp-agent-group-bus`，systemd 服务 `mcp-agent-group-bus`
+- 生产配置：`/srv/hermes-bus`，systemd 服务 `mcp-agent-group-bus`
 
 文中 `doubao` / 「豆包」只作为“新增成员”的示例，接入方式对所有成员相同。
 
@@ -596,11 +596,11 @@ curl -sS -N http://bus.example.com:8787/mcp \
 ### 6.1 先确认成员列表来自哪个文件
 
 ```bash
-BUS_DIR='/opt/mcp-agent-group-bus'
+BUS_DIR='/srv/hermes-bus'
 sudo grep -E '^(BUS_AGENTS_FILE|BUS_AUTH_MODE)=' "$BUS_DIR/.env"
 ```
 
-- 如果看到 `BUS_AGENTS_FILE=/opt/mcp-agent-group-bus/agents.json`，下面的命令直接生效。
+- 如果看到 `BUS_AGENTS_FILE=/srv/hermes-bus/agents.json`，下面的命令直接生效。
 - 如果 `.env` 用的是内联 `BUS_AGENTS=[...]` 而不是文件，改 `agents.json` **不会生效**；需要改成 `BUS_AGENTS_FILE`，或直接改 `BUS_AGENTS`。不要在不清楚的情况下同时保留两份来源。
 
 ### 6.2 通用新增成员命令（整段粘贴）
@@ -611,14 +611,14 @@ sudo grep -E '^(BUS_AGENTS_FILE|BUS_AUTH_MODE)=' "$BUS_DIR/.env"
 # 只改这两行：成员 id 和显示名
 AGENT_ID='doubao'
 AGENT_NAME='豆包'
-BUS_DIR='/opt/mcp-agent-group-bus'
+BUS_DIR='/srv/hermes-bus'
 
 NODE_BIN="$(command -v node || true)"
 [ -n "$NODE_BIN" ] || { echo "找不到 node，请先确认 Node.js 已安装"; exit 1; }
 
 sudo env AGENT_ID="$AGENT_ID" AGENT_NAME="$AGENT_NAME" BUS_DIR="$BUS_DIR" "$NODE_BIN" -e '
 const fs=require("fs"),path=require("path"),crypto=require("crypto");
-const dir=process.env.BUS_DIR||"/opt/mcp-agent-group-bus";
+const dir=process.env.BUS_DIR||"/srv/hermes-bus";
 const file=path.join(dir,"agents.json");
 const id=(process.env.AGENT_ID||"").trim();
 const name=(process.env.AGENT_NAME||"").trim();

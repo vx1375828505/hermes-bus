@@ -9,10 +9,10 @@
 
 ## 1. 一分钟跑起来
 
-服务器上已经装好总线（`/opt/mcp-agent-group-bus`，systemd 服务 `mcp-agent-group-bus`）时：
+服务器上已经装好总线（`/srv/hermes-bus`，systemd 服务 `mcp-agent-group-bus`）时：
 
 ```bash
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 sudo bash scripts/bus-member/install.sh claude
 ```
 
@@ -51,7 +51,7 @@ curl -sS http://127.0.0.1:8791/healthz
   "name": "Claude Code",
   "bus": {
     "url": "http://127.0.0.1:8787",
-    "agents_file": "/opt/mcp-agent-group-bus/agents.json"
+    "agents_file": "/srv/hermes-bus/agents.json"
   },
   "push": {
     "bind": "127.0.0.1",
@@ -81,7 +81,7 @@ curl -sS http://127.0.0.1:8791/healthz
 | `name` | 否 | 显示名，默认等于 `id`；群聊里 `@显示名` 会用到 |
 | `home` | 否 | 运行目录，默认 `/opt/bus-member/<id>`，可用 `BUS_MEMBER_HOME` 覆盖 |
 | `bus.url` | 否 | 总线地址，默认 `http://127.0.0.1:8787`，可用 `BUS_URL` 覆盖 |
-| `bus.agents_file` | 否 | `agents.json` 路径，默认 `/opt/mcp-agent-group-bus/agents.json` |
+| `bus.agents_file` | 否 | `agents.json` 路径，默认 `/srv/hermes-bus/agents.json` |
 | `bus.token_env` | 否 | token 所在环境变量名，默认 `BUS_TOKEN` |
 | `bus.access_key_env` | 否 | 访问口令所在环境变量名，默认 `BUS_ACCESS_KEY` |
 | `bus.contact_role` | 否 | 通讯录身份卡里的角色描述 |

@@ -247,7 +247,7 @@ sudo ./setup.sh --mode systemd --port 8787
 
 **systemd 模式**
 
-- 非默认端口自动使用独立服务名 `mcp-agent-group-bus-<端口>`，避免覆盖生产的 `mcp-agent-group-bus.service`。
+- 非默认端口自动使用独立服务名 `mcp-agent-group-bus-<端口>`，避免覆盖生产的 `hermes-bus.service`。
 - 单元写到 `/etc/systemd/system/<服务名>.service`；如果同名单元已存在且 `WorkingDirectory` 不是当前目录，脚本会拒绝覆盖（除非 `--force`）。
 - 常用命令：
 
@@ -462,6 +462,6 @@ SQLite 文件仍在、健康检查通过，就算通过。
 5. 第 4 节验证命令默认写死 `./data`，使用 `--data-dir` 时找不到数据库 → 改为从 `.env` 读取 `BUS_HOST_DATA_DIR` / `BUS_DATA_DIR`；
 6. Docker 模式下在宿主机跑 `--self-check` 会误报 `/app/...` 不存在 → 宿主机跳过路径自检，改为启动后在容器内执行 `node dist/cli.js --self-check`。
 
-验证用的端口是 `18787`，没有监听或占用 `8787`；没有创建、修改或重启 `/opt/mcp-agent-group-bus` 下的 systemd 单元。
+验证用的端口是 `18787`，没有监听或占用 `8787`；没有创建、修改或重启 `/srv/hermes-bus` 下的 systemd 单元。
 
 结论：**Linux + Node 20+ 的机器上，代理可以独立完成 process 模式安装、启动、验证和停止。** Docker 与 systemd 需要对应运行时和权限；阿里云凭据、目标实例、云安全组、隧道账号必须人类参与。

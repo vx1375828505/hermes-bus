@@ -235,7 +235,7 @@ def load_config(path, environ=None):
     access_key = str(bus_raw.get("access_key") or environ.get(access_env) or
                      environ.get("BUS_ACCESS_KEY") or "").strip()
     agents_file = str(environ.get("BUS_AGENTS_FILE") or bus_raw.get("agents_file") or
-                      "/opt/mcp-agent-group-bus/agents.json")
+                      "/srv/hermes-bus/agents.json")
 
     push_raw = data.get("push") or {}
     if not isinstance(push_raw, dict):

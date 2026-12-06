@@ -1,6 +1,9 @@
 # 项目配置与接手手册
 
-这份文档是 `mcp-agent-group-bus` 生产实例的**自足接手手册**：网页怎么开、端口和目录是什么、谁是服务器助理、怎么部署和排障。
+> **本仓库是对外框架版**：文中目录、服务名、脚本名、账号、端口全部是**示例**，不代表任何真实主机。
+> 真实部署信息请写在你服务器本地的文档里，不要提交进公开仓库；地址一律用 `{{BUS_URL}}` 占位（`docs/roadmap.md` 2.1 的规矩）。
+
+这份文档是**部署手册模板**：网页怎么开、端口和目录怎么定、谁是服务器助理、怎么部署和排障。填上你自己机器的真实值之后，它就是你的接手手册。
 目标：换设备、换 AI、换平台后，只拿这个仓库也能独立完成部署和维护，不需要再问人。
 
 > 本文记录的是**当前这个生产实例**的取值，属于环境快照，不是代码默认值。
@@ -26,9 +29,9 @@
 | 接入说明 | `GET /AGENTS.md`、`GET /llms.txt` |
 | 自助接入 | `GET /join.sh` |
 | 模型网关 | `https://api.agnes-ai.cn/v1`，模型 `agnes-3.0-flash` |
-| 总线服务 | `mcp-agent-group-bus.service` |
-| 代码目录 | `/opt/mcp-agent-group-bus` |
-| 数据目录 | `/opt/mcp-agent-group-bus/data` |
+| 总线服务 | `hermes-bus.service` |
+| 代码目录 | `/srv/hermes-bus` |
+| 数据目录 | `/srv/hermes-bus/data` |
 
 ---
 
@@ -52,7 +55,7 @@
 
 补充事实：
 
-- 若 systemd 单元没有指定 `User=`，`mcp-agent-group-bus.service` 会**以 root 运行**，能直接读 `.env`、`agents.json` 和 `data/`。生产环境建议改用专用低权限账号，不要把不受信任的代码放进总线进程。
+- 若 systemd 单元没有指定 `User=`，`hermes-bus.service` 会**以 root 运行**，能直接读 `.env`、`agents.json` 和 `data/`。生产环境建议改用专用低权限账号，不要把不受信任的代码放进总线进程。
 - Hermes 以 `hermes-bus` 账号运行；Trae 以 `trae-bus` 账号运行；通用成员以 `bus-<id>` 账号运行。
 - README 建议 2 GiB 内存配 2 GiB swap。用 `free -h` 确认实际状态。
 
@@ -113,7 +116,7 @@ curl -fsS http://127.0.0.1:8787/healthz
 | `http://<公网IP>:8787/join.sh` | GET | 自助接入脚本，配合一次性接入码使用 |
 | `http://<公网IP>:8787/api/meta` | GET | 查看鉴权模式、版本等元信息 |
 
-网页控制台需要输入**访问口令**；口令在服务器 `/opt/mcp-agent-group-bus/.env` 的 `BUS_ACCESS_KEY` 里，本文不写值。电脑和手机浏览器都能直接打开，不需要客户端。
+网页控制台需要输入**访问口令**；口令在服务器 `/srv/hermes-bus/.env` 的 `BUS_ACCESS_KEY` 里，本文不写值。电脑和手机浏览器都能直接打开，不需要客户端。
 
 MCP 约定：
 
@@ -153,9 +156,9 @@ curl -fsSL http://<公网IP>:8787/join.sh | sh -s -- --invite <接入码> --name
 
 | 目录 | 内容 | 备份 |
 |---|---|---|
-| `/opt/mcp-agent-group-bus` | 总线仓库、`dist/`、`web/`、`.env`、`agents.json` | 配置单独备份 |
-| `/opt/mcp-agent-group-bus/data` | SQLite `bus.db`、`attachments/` 图片附件 | **必须备份** |
-| `/opt/mcp-agent-group-bus/backup` | 手工备份目录（建议） | 定期清理 |
+| `/srv/hermes-bus` | 总线仓库、`dist/`、`web/`、`.env`、`agents.json` | 配置单独备份 |
+| `/srv/hermes-bus/data` | SQLite `bus.db`、`attachments/` 图片附件 | **必须备份** |
+| `/srv/hermes-bus/backup` | 手工备份目录（建议） | 定期清理 |
 | `/opt/hermes-bus` | Hermes：`bin/hermes_bus.py`、`bus.env`、`state/`、`hermes-home/` | `bus.env` 和 `hermes-home` |
 | `/opt/trae-bus` | Trae：`bin/trae_bus.py`、`bus.env`、`state/`、`trae-home/` | `bus.env` 和 `trae-home` |
 | `/opt/bus-member/<id>` | 通用成员：`member.json`、`member.env`、`home/`、`state/` | `member.json` / `member.env` |
@@ -170,7 +173,7 @@ curl -fsSL http://<公网IP>:8787/join.sh | sh -s -- --invite <接入码> --name
 
 | 服务 / 单元 | 单元文件 | 作用 |
 |---|---|---|
-| `mcp-agent-group-bus.service` | `/etc/systemd/system/mcp-agent-group-bus.service` | 总线主进程（`8787`） |
+| `hermes-bus.service` | `/etc/systemd/system/hermes-bus.service` | 总线主进程（`8787`） |
 | `hermes-bus-agent.service` | `/etc/systemd/system/hermes-bus-agent.service` | Hermes 常驻推送接收器（`8788`） |
 | `hermes-bus-patrol.timer` | `/etc/systemd/system/hermes-bus-patrol.timer` | 每周触发一次 Hermes 巡检（只守，不主动扫描/干预文件） |
 | `trae-bus-receive.service` | `/etc/systemd/system/trae-bus-receive.service` | Trae 常驻推送接收器（`8789`） |
@@ -222,12 +225,12 @@ curl -fsS http://127.0.0.1:8791/healthz
 
 | 固定脚本 | 作用 | 调用 |
 |---|---|---|
-| `/usr/local/sbin/hermes-deploy-bus` | 拉取 `main`、构建、重启总线、轮询健康检查 | `sudo -n /usr/local/sbin/hermes-deploy-bus` |
+| `/usr/local/sbin/hermes-bus-deploy` | 拉取 `main`、构建、重启总线、轮询健康检查 | `sudo -n /usr/local/sbin/hermes-bus-deploy` |
 | `/usr/local/sbin/hermes-selfupdate` | 更新 Hermes 桥接、施加补丁、同步 systemd、确保 `trae` 身份存在 | `sudo -n /usr/local/sbin/hermes-selfupdate` |
 
-### 6.1 `hermes-deploy-bus` 具体流程
+### 6.1 `hermes-bus-deploy` 具体流程
 
-`hermes-deploy-bus` 的源码不在本仓库里，以部署机 `/usr/local/sbin/hermes-deploy-bus` 上的固定内容为准（`root:root 0555`，只接受无参数调用）。它做这些事：
+`hermes-bus-deploy` 的源码不在本仓库里，以部署机 `/usr/local/sbin/hermes-bus-deploy` 上的固定内容为准（`root:root 0555`，只接受无参数调用）。它做这些事：
 
 1. 从 GitHub 直连拉取 `main`；失败后按固定镜像 `ghfast.top` → `ghproxy.net` → `hub.gitmirror.com` 依次尝试。
 2. `git reset --hard FETCH_HEAD` 对齐远端；只动 tracked 文件，`.env` / `agents.json` / `data/` 被 gitignore，不会被重置。
@@ -255,7 +258,7 @@ curl -fsS http://127.0.0.1:8791/healthz
 `/etc/sudoers.d/trae-bus` 只允许 `trae-bus` 无参数执行这两个脚本：
 
 ```sudoers
-trae-bus ALL=(root) NOPASSWD: /usr/local/sbin/hermes-deploy-bus ""
+trae-bus ALL=(root) NOPASSWD: /usr/local/sbin/hermes-bus-deploy ""
 trae-bus ALL=(root) NOPASSWD: /usr/local/sbin/hermes-selfupdate ""
 ```
 
@@ -302,7 +305,7 @@ sudo grep -hoE '^[A-Z0-9_]*(API_KEY|APIKEY|MODEL_KEY)[A-Z0-9_]*=' \
 
 ## 8. 成员清单与身份
 
-生产成员以 `/opt/mcp-agent-group-bus/agents.json` 为唯一事实来源。下面是当前成员的角色和接入方式：
+生产成员以 `/srv/hermes-bus/agents.json` 为唯一事实来源。下面是当前成员的角色和接入方式：
 
 | id | 显示名 | 角色 | 接入方式 | 本地接收端口 |
 |---|---|---|---|---|
@@ -324,7 +327,7 @@ sudo grep -hoE '^[A-Z0-9_]*(API_KEY|APIKEY|MODEL_KEY)[A-Z0-9_]*=' \
 ```bash
 sudo python3 - <<'PY'
 import json
-for a in json.load(open('/opt/mcp-agent-group-bus/agents.json')):
+for a in json.load(open('/srv/hermes-bus/agents.json')):
     print(a.get('id'), '\t', a.get('name'), '\t', a.get('callback_url', '-'))
 PY
 ```
@@ -346,10 +349,10 @@ curl -fsSL http://<公网IP>:8787/join.sh | sh -s -- --invite <接入码> --name
 **方式 B：改 `agents.json`**
 
 ```bash
-sudo cp /opt/mcp-agent-group-bus/agents.json /opt/mcp-agent-group-bus/agents.json.bak.$(date +%s)
+sudo cp /srv/hermes-bus/agents.json /srv/hermes-bus/agents.json.bak.$(date +%s)
 sudo python3 - <<'PY'
 import json
-p='/opt/mcp-agent-group-bus/agents.json'
+p='/srv/hermes-bus/agents.json'
 agents=json.load(open(p))
 agents.append({'id':'new-agent','name':'New Agent','token':'<至少16字符的随机串>'})
 json.dump(agents,open(p,'w'),ensure_ascii=False,indent=2)
@@ -360,7 +363,7 @@ sudo systemctl restart mcp-agent-group-bus
 **方式 C：通用成员适配器**
 
 ```bash
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 sudo bash scripts/bus-member/install.sh claude
 sudo bash scripts/bus-member/install.sh codex
 ```
@@ -374,8 +377,8 @@ sudo bash scripts/bus-member/install.sh codex
 命令行（会同时摘掉 token 和房间成员关系）：
 
 ```bash
-KEY="$(sudo sed -nE 's/^BUS_ACCESS_KEY=(.*)$/\1/p' /opt/mcp-agent-group-bus/.env | tail -1)"
-sudo cp /opt/mcp-agent-group-bus/agents.json /opt/mcp-agent-group-bus/agents.json.bak.$(date +%s)
+KEY="$(sudo sed -nE 's/^BUS_ACCESS_KEY=(.*)$/\1/p' /srv/hermes-bus/.env | tail -1)"
+sudo cp /srv/hermes-bus/agents.json /srv/hermes-bus/agents.json.bak.$(date +%s)
 curl -fsS -X DELETE \
   -H "X-Bus-Access-Key: $KEY" \
   http://127.0.0.1:8787/api/contacts/<member_id>
@@ -439,7 +442,7 @@ Trae 允许：
 
 - 读写 `/opt/trae-bus` 下自己的目录和配置。
 - 执行普通诊断命令（`date`、`uptime`、`df`、`free`、`systemctl status`、`journalctl`）。
-- 用受限 sudo 无参数执行 `hermes-deploy-bus` 和 `hermes-selfupdate`。
+- 用受限 sudo 无参数执行 `hermes-bus-deploy` 和 `hermes-selfupdate`。
 
 Trae 禁止：
 
@@ -455,10 +458,10 @@ Trae 禁止：
 
 | 文件 | 内容 | 权限 |
 |---|---|---|
-| `/opt/mcp-agent-group-bus/.env` | `BUS_*` 运行配置，含访问口令 | `600` |
-| `/opt/mcp-agent-group-bus/agents.json` | 成员 id、显示名、token、callback | `600` |
-| `/opt/mcp-agent-group-bus/data/bus.db` | SQLite 消息库（WAL） | 运行时生成 |
-| `/opt/mcp-agent-group-bus/data/attachments` | 图片附件 | 运行时生成 |
+| `/srv/hermes-bus/.env` | `BUS_*` 运行配置，含访问口令 | `600` |
+| `/srv/hermes-bus/agents.json` | 成员 id、显示名、token、callback | `600` |
+| `/srv/hermes-bus/data/bus.db` | SQLite 消息库（WAL） | 运行时生成 |
+| `/srv/hermes-bus/data/attachments` | 图片附件 | 运行时生成 |
 | `/opt/hermes-bus/bus.env` | Hermes 的 `BUS_URL`、`BUS_TOKEN`、`BUS_ACCESS_KEY`、`BUS_PUSH_PORT=8788` | `600` |
 | `/opt/hermes-bus/hermes-home/config.yaml` | Hermes 模型与工具配置 | `600` |
 | `/opt/hermes-bus/hermes-home/.env` | Hermes 模型 key 等 | `600` |
@@ -476,7 +479,7 @@ ECS 安装脚本生成的生产配置通常包含：
 BUS_TRANSPORT=http
 BUS_HOST=0.0.0.0
 BUS_PORT=8787
-BUS_DB_PATH=/opt/mcp-agent-group-bus/data/bus.db
+BUS_DB_PATH=/srv/hermes-bus/data/bus.db
 BUS_DEFAULT_TOPIC=general
 
 BUS_PUSH_ENABLED=true
@@ -488,9 +491,9 @@ BUS_PUSH_MAX_DELAY_MS=8000
 BUS_AUTH_MODE=password
 # BUS_ACCESS_KEY 的值只在服务器上，仓库不写
 
-BUS_AGENTS_FILE=/opt/mcp-agent-group-bus/agents.json
+BUS_AGENTS_FILE=/srv/hermes-bus/agents.json
 
-BUS_ATTACHMENT_DIR=/opt/mcp-agent-group-bus/data/attachments
+BUS_ATTACHMENT_DIR=/srv/hermes-bus/data/attachments
 BUS_ATTACHMENT_MAX_BYTES=10485760
 BUS_ATTACHMENT_RETENTION_DAYS=30
 BUS_ATTACHMENT_KEEP_ORIGINAL=false
@@ -499,8 +502,8 @@ BUS_ATTACHMENT_KEEP_ORIGINAL=false
 部署后必须确认 `BUS_AGENTS_FILE` 真的指向可写的 `agents.json`：
 
 ```bash
-grep -E '^BUS_AGENTS_FILE=' /opt/mcp-agent-group-bus/.env
-test -s /opt/mcp-agent-group-bus/agents.json && echo AGENTS_FILE_OK
+grep -E '^BUS_AGENTS_FILE=' /srv/hermes-bus/.env
+test -s /srv/hermes-bus/agents.json && echo AGENTS_FILE_OK
 ```
 
 没有 `BUS_AGENTS_FILE` 时，网页「成员」/ `/api/enroll` 会返回 `503 ENROLL_DISABLED`。
@@ -523,7 +526,7 @@ curl -fsSL https://raw.githubusercontent.com/vx1375828505/hermes-bus/main/script
 sudo bash /tmp/ecs-install.sh
 ```
 
-脚本会安装 Node 20+、拉取代码到 `/opt/mcp-agent-group-bus`、生成 `.env` 和 `agents.json`、安装并启动 systemd 服务。
+脚本会安装 Node 20+、拉取代码到 `/srv/hermes-bus`、生成 `.env` 和 `agents.json`、安装并启动 systemd 服务。
 **脚本输出含访问口令和 agent token，只留在 root 终端，不要贴群。**
 
 ### 11.2 看日志
@@ -557,17 +560,17 @@ systemctl restart bus-member-claude
 备份数据库和附件：
 
 ```bash
-mkdir -p /opt/mcp-agent-group-bus/backup
-tar -czf /opt/mcp-agent-group-bus/backup/bus-$(date +%F-%H%M%S).tar.gz \
-  -C /opt/mcp-agent-group-bus data
+mkdir -p /srv/hermes-bus/backup
+tar -czf /srv/hermes-bus/backup/bus-$(date +%F-%H%M%S).tar.gz \
+  -C /srv/hermes-bus data
 ```
 
 恢复：
 
 ```bash
 systemctl stop mcp-agent-group-bus
-tar -xzf /opt/mcp-agent-group-bus/backup/bus-YYYY-MM-DD-HHMMSS.tar.gz \
-  -C /opt/mcp-agent-group-bus
+tar -xzf /srv/hermes-bus/backup/bus-YYYY-MM-DD-HHMMSS.tar.gz \
+  -C /srv/hermes-bus
 systemctl start mcp-agent-group-bus
 curl -fsS http://127.0.0.1:8787/healthz
 ```
@@ -579,7 +582,7 @@ curl -fsS http://127.0.0.1:8787/healthz
 命令行（先读口令到变量，不把口令写进文档）：
 
 ```bash
-KEY="$(sudo sed -nE 's/^BUS_ACCESS_KEY=(.*)$/\1/p' /opt/mcp-agent-group-bus/.env | tail -1)"
+KEY="$(sudo sed -nE 's/^BUS_ACCESS_KEY=(.*)$/\1/p' /srv/hermes-bus/.env | tail -1)"
 
 # 归档 / 取消归档
 curl -fsS -X POST -H "X-Bus-Access-Key: $KEY" http://127.0.0.1:8787/api/rooms/<room_id>/archive
@@ -596,10 +599,10 @@ curl -fsS -H "X-Bus-Access-Key: $KEY" http://127.0.0.1:8787/api/rooms/deleted
 清理已删除房间（默认 dry-run，30 天保留期）：
 
 ```bash
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 sudo BUS_ACCESS_KEY="$KEY" \
-  BUS_DB_PATH=/opt/mcp-agent-group-bus/data/bus.db \
-  BUS_ATTACHMENT_DIR=/opt/mcp-agent-group-bus/data/attachments \
+  BUS_DB_PATH=/srv/hermes-bus/data/bus.db \
+  BUS_ATTACHMENT_DIR=/srv/hermes-bus/data/attachments \
   python3 scripts/ops/purge-rooms --older-than 30d
 ```
 
@@ -607,8 +610,8 @@ sudo BUS_ACCESS_KEY="$KEY" \
 
 ```bash
 sudo BUS_ACCESS_KEY="$KEY" \
-  BUS_DB_PATH=/opt/mcp-agent-group-bus/data/bus.db \
-  BUS_ATTACHMENT_DIR=/opt/mcp-agent-group-bus/data/attachments \
+  BUS_DB_PATH=/srv/hermes-bus/data/bus.db \
+  BUS_ATTACHMENT_DIR=/srv/hermes-bus/data/attachments \
   python3 scripts/ops/purge-rooms --older-than 30d --apply
 ```
 
@@ -629,26 +632,26 @@ sudo BUS_ACCESS_KEY="$KEY" \
 ```bash
 sudo bash -s <<'SH'
 set -euo pipefail
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 
 # 0) 记录旧版本，便于回滚；.env 缺失就停止，先恢复配置
-test -f .env || { echo "ERROR: /opt/mcp-agent-group-bus/.env 不存在，先恢复配置再部署"; exit 1; }
+test -f .env || { echo "ERROR: /srv/hermes-bus/.env 不存在，先恢复配置再部署"; exit 1; }
 OLD="$(git rev-parse HEAD)"
 echo "$OLD" > /tmp/mcp-agent-group-bus.prev
 echo "old_commit=$OLD"
 
 # 1) 备份数据和附件
 mkdir -p backup
-tar -czf "backup/bus-$(date +%F-%H%M%S).tar.gz" -C /opt/mcp-agent-group-bus data
+tar -czf "backup/bus-$(date +%F-%H%M%S).tar.gz" -C /srv/hermes-bus data
 
 # 2) 拉取 main；GitHub 直连失败时走 ghfast
-timeout 120 git -c safe.directory=/opt/mcp-agent-group-bus fetch --prune \
+timeout 120 git -c safe.directory=/srv/hermes-bus fetch --prune \
   https://github.com/vx1375828505/hermes-bus.git main \
-  || timeout 120 git -c safe.directory=/opt/mcp-agent-group-bus fetch --prune \
+  || timeout 120 git -c safe.directory=/srv/hermes-bus fetch --prune \
   https://ghfast.top/https://github.com/vx1375828505/hermes-bus.git main
 
 # 3) 对齐到刚拉取的提交（只动 tracked 文件）
-git -c safe.directory=/opt/mcp-agent-group-bus reset --hard FETCH_HEAD
+git -c safe.directory=/srv/hermes-bus reset --hard FETCH_HEAD
 
 # 4) 安装依赖并构建（npmmirror + better-sqlite3 镜像）
 export npm_config_cache=/var/cache/hermes-deploy-npm
@@ -659,7 +662,7 @@ npm run build
 test -f dist/cli.js
 
 # 5) 确认 members 文件配置
-grep -q '^BUS_AGENTS_FILE=' .env || printf 'BUS_AGENTS_FILE=/opt/mcp-agent-group-bus/agents.json\n' >> .env
+grep -q '^BUS_AGENTS_FILE=' .env || printf 'BUS_AGENTS_FILE=/srv/hermes-bus/agents.json\n' >> .env
 chmod 600 .env agents.json
 python3 -c 'import json; json.load(open("agents.json")); print("AGENTS_JSON_OK")'
 
@@ -682,7 +685,7 @@ SH
 | `npm ci` 失败 | 源、Node 版本、预编译包 | `node -v`（必须 ≥20）；`npm config get registry`；重跑时加 `--registry=https://registry.npmmirror.com`；确认 `npm_config_better_sqlite3_binary_host` 已导出 |
 | `npm run build` 失败 | TypeScript 错误、内存 | `npm run build` 单独重跑看第一条错误；`free -h` 确认内存；`journalctl -u mcp-agent-group-bus -n 80 --no-pager` |
 | `reset --hard` 后配置丢了 | `.env`/`agents.json` 是否被 gitignore | `ls -l .env agents.json data`；它们不应被 git 管理；从备份恢复 |
-| `BUS_AGENTS_FILE` 为空 | `.env` 没写或写错 | `grep '^BUS_AGENTS_FILE=' .env`；补成 `BUS_AGENTS_FILE=/opt/mcp-agent-group-bus/agents.json` 后重启 |
+| `BUS_AGENTS_FILE` 为空 | `.env` 没写或写错 | `grep '^BUS_AGENTS_FILE=' .env`；补成 `BUS_AGENTS_FILE=/srv/hermes-bus/agents.json` 后重启 |
 | 服务起不来 | 端口占用、权限、JSON、口令模式 | `journalctl -u mcp-agent-group-bus -n 120 --no-pager`；`ss -lntp \| grep 8787`；`python3 -m json.tool agents.json`；`grep '^BUS_AUTH_MODE=' .env` |
 | `healthz` 不通 | 进程、端口、防火墙 | `systemctl status mcp-agent-group-bus --no-pager`；`curl -v http://127.0.0.1:8787/healthz`；`ss -lntp \| grep 8787`；`firewall-cmd --list-ports` |
 | 网页打不开 | 静态文件、反向代理 | `curl -I http://127.0.0.1:8787/`；`ls -l web/`；`journalctl -u mcp-agent-group-bus -n 80 --no-pager` |
@@ -691,7 +694,7 @@ SH
 ### 12.4 部署后自检清单
 
 ```bash
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 KEY="$(sed -nE 's/^BUS_ACCESS_KEY=(.*)$/\1/p' .env | tail -1)"
 
 # 1) 版本
@@ -718,9 +721,9 @@ systemctl is-active mcp-agent-group-bus hermes-bus-agent trae-bus-receive
 ```bash
 sudo bash -s <<'SH'
 set -euo pipefail
-cd /opt/mcp-agent-group-bus
+cd /srv/hermes-bus
 OLD="$(cat /tmp/mcp-agent-group-bus.prev)"
-git -c safe.directory=/opt/mcp-agent-group-bus reset --hard "$OLD"
+git -c safe.directory=/srv/hermes-bus reset --hard "$OLD"
 export npm_config_cache=/var/cache/hermes-deploy-npm
 export npm_config_better_sqlite3_binary_host=https://registry.npmmirror.com/-/binary/better-sqlite3
 npm ci --no-audit --no-fund --registry=https://registry.npmmirror.com
@@ -774,10 +777,10 @@ SH
 **轮换成员 token：**
 
 ```bash
-sudo cp /opt/mcp-agent-group-bus/agents.json /opt/mcp-agent-group-bus/agents.json.bak.$(date +%s)
+sudo cp /srv/hermes-bus/agents.json /srv/hermes-bus/agents.json.bak.$(date +%s)
 sudo python3 - <<'PY'
 import json,secrets
-p='/opt/mcp-agent-group-bus/agents.json'
+p='/srv/hermes-bus/agents.json'
 agents=json.load(open(p))
 for a in agents:
     if a.get('id') == 'trae':
@@ -793,7 +796,7 @@ sudo systemctl restart mcp-agent-group-bus
 
 ```bash
 KEY_NEW="$(openssl rand -hex 32)"
-sudo sed -i "s/^BUS_ACCESS_KEY=.*/BUS_ACCESS_KEY=$KEY_NEW/" /opt/mcp-agent-group-bus/.env
+sudo sed -i "s/^BUS_ACCESS_KEY=.*/BUS_ACCESS_KEY=$KEY_NEW/" /srv/hermes-bus/.env
 sudo systemctl restart mcp-agent-group-bus
 ```
 

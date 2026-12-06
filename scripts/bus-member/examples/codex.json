@@ -4,7 +4,7 @@
   "notes": "Codex CLI. `codex exec -` runs one non-interactive turn and reads the prompt from stdin, so long prompts and quotes are safe. This build has no stable session id in plain text mode, so session.mode=none: the adapter prepends the room's last 12 messages as context instead. If your Codex build supports `codex exec resume <SESSION_ID>`, set session.mode=extract, add an id_regex that captures the id, and put `--resume {session}` (or the equivalent) in resume_command.",
   "bus": {
     "url": "http://127.0.0.1:8787",
-    "agents_file": "/opt/mcp-agent-group-bus/agents.json",
+    "agents_file": "/srv/hermes-bus/agents.json",
     "contact_role": "Codex：消息总线接入的编码助手"
   },
   "push": {

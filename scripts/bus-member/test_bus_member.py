@@ -72,7 +72,7 @@ def test_load_config_defaults():
     assert cfg["id"] == "stub"
     assert cfg["name"] == "Stub 助手"
     assert cfg["bus"]["url"] == "http://127.0.0.1:8787"
-    assert cfg["bus"]["agents_file"] == "/opt/mcp-agent-group-bus/agents.json"
+    assert cfg["bus"]["agents_file"] == "/srv/hermes-bus/agents.json"
     assert cfg["push"]["port"] == 8799
     assert cfg["push"]["path"] == "/push"
     assert cfg["push"]["callback_url"] == "http://127.0.0.1:8799/push"

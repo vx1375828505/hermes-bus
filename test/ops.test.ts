@@ -491,7 +491,7 @@ describe("CloudAssistService", () => {
       actor_id: "human",
       actor_kind: "human",
       command_id: FREE_COMMAND_ID,
-      command: "cd /opt/mcp-agent-group-bus && systemctl restart mcp-agent-group-bus",
+      command: "cd /srv/hermes-bus && systemctl restart mcp-agent-group-bus",
       status: "running",
       invoke_id: "t-real-shape",
       exit_code: null,

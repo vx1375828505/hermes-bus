@@ -24,7 +24,7 @@ REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 SRC="$SCRIPT_DIR/bus_member.py"
 SERVICE_TEMPLATE="$SCRIPT_DIR/bus-member.service.in"
 
-APP_DIR="${APP_DIR:-/opt/mcp-agent-group-bus}"
+APP_DIR="${APP_DIR:-/srv/hermes-bus}"
 INSTALL_ROOT="${INSTALL_ROOT:-/opt/bus-member}"
 UNIT_DIR="${UNIT_DIR:-/etc/systemd/system}"
 BUS_SERVICE="${BUS_SERVICE:-mcp-agent-group-bus}"

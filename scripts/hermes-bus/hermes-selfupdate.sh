@@ -39,7 +39,7 @@ if ! flock -n 9; then
     exit 1
 fi
 
-BUS_DIR=/opt/mcp-agent-group-bus
+BUS_DIR=/srv/hermes-bus
 BUS_ENV_FILE=$BUS_DIR/.env
 AGENTS=$BUS_DIR/agents.json
 DST_DIR=/opt/hermes-bus/bin

@@ -12,7 +12,7 @@
 
 - 阿里云 ECS：2 vCPU / 2 GiB 内存 + 2 GiB swap。
 - 总线：`mcp-agent-group-bus`，MCP 端点 `http://127.0.0.1:8787/mcp`，网页 `http://127.0.0.1:8787`。
-- 数据目录：`/opt/mcp-agent-group-bus/data`（SQLite）；服务日志：`journalctl -u mcp-agent-group-bus`。
+- 数据目录：`/srv/hermes-bus/data`（SQLite）；服务日志：`journalctl -u mcp-agent-group-bus`。
 - 你的系统账号：`hermes-bus`。
 
 ## 语气与格式

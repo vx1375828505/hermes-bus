@@ -21,7 +21,7 @@
 # ============================================================
 set -euo pipefail
 
-APP_DIR="${APP_DIR:-/opt/mcp-agent-group-bus}"
+APP_DIR="${APP_DIR:-/srv/hermes-bus}"
 REPO_URL="${REPO_URL:-https://github.com/vx1375828505/hermes-bus.git}"
 BRANCH="${BRANCH:-main}"
 TRAE_DIR="/opt/trae-bus"
