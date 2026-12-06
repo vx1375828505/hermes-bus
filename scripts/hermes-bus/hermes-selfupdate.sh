@@ -14,7 +14,7 @@
 #      （锚点、替换文本和校验只有这一份实现）；
 #   3. python3 -m py_compile 校验；
 #   4. 确保 agents.json 中存在 trae 身份（已有 token 则复用）并重启总线；
-#   5. 打印 trae token 与 BUS_ACCESS_KEY；
+#   5. 报告 trae 身份与 BUS_ACCESS_KEY 的**掩码指纹**（绝不回显明文）；
 #   6. 通过 systemd 定时器在 20 秒后重启 hermes-bus-agent.service。
 #      直接同步重启会杀掉本脚本以及正在生成回复的 Hermes 子进程，
 #      导致本次单聊回复丢失，所以这里延后重启。
@@ -215,12 +215,20 @@ AGENT_STATE=$(systemctl is-active hermes-bus-agent.service 2>/dev/null || true)
 
 echo "installed: $DST ($(stat -c '%U:%G %a' "$DST"))"
 echo "mcp-agent-group-bus: $BUS_STATE"
-echo "TRAE_TOKEN=$TRAE_TOKEN"
+mask() {
+  # 只报指纹：前 6 位 + 长度 + sha256 前 12 位；明文一律不出终端
+  v="$1"
+  if [ -z "$v" ]; then printf '(空)'; return; fi
+  h6=$(printf %s "$v" | cut -c1-6)
+  printf '%s…(len %s, sha %s)' "$h6" "${#v}" "$(printf %s "$v" | sha256sum | cut -c1-12)"
+}
+echo "TRAE_TOKEN=$(mask "$TRAE_TOKEN")"
 if [ -n "$BUS_ACCESS_KEY" ]; then
-    echo "BUS_ACCESS_KEY=$BUS_ACCESS_KEY"
+    echo "BUS_ACCESS_KEY=$(mask "$BUS_ACCESS_KEY")"
 else
     echo "BUS_ACCESS_KEY=(未设置)"
 fi
+echo "（明文只在 $BUS_DIR/agents.json 与 .env，权限 0600；要看就在本机直接读，别走聊天或命令端）"
 echo "--max-turns=$MAX_TURNS"
 echo "timeout=$TIMEOUT"
 echo "hermes-bus-agent.service: $AGENT_STATE (重启前)"
