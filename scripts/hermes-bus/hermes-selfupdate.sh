@@ -42,6 +42,7 @@ fi
 BUS_DIR=/srv/hermes-bus
 BUS_ENV_FILE=$BUS_DIR/.env
 AGENTS=$BUS_DIR/agents.json
+HERMES_ENV_FILE=/opt/hermes-bus/bus.env
 DST_DIR=/opt/hermes-bus/bin
 DST=$DST_DIR/hermes_bus.py
 
@@ -203,6 +204,28 @@ for line in lines:
 print(value)
 PY
 )
+
+# 口令轮换后必须把新值同步进 Hermes 的 bus.env：推送验签用的就是这个值，
+# 不同步的表现是「网页发消息，Hermes 一声不吭」（推送 401 invalid signature）。
+# 只改这一行，明文不出终端。
+if [ -n "$BUS_ACCESS_KEY" ] && [ -f "$HERMES_ENV_FILE" ]; then
+    OLD_HERMES_KEY=$(sed -n 's/^BUS_ACCESS_KEY=//p' "$HERMES_ENV_FILE" | head -n 1)
+    if [ "$OLD_HERMES_KEY" = "$BUS_ACCESS_KEY" ]; then
+        echo "hermes bus.env: BUS_ACCESS_KEY 已是最新"
+    else
+        if grep -q '^BUS_ACCESS_KEY=' "$HERMES_ENV_FILE"; then
+            sed -i "s|^BUS_ACCESS_KEY=.*|BUS_ACCESS_KEY=$BUS_ACCESS_KEY|" "$HERMES_ENV_FILE"
+        else
+            printf 'BUS_ACCESS_KEY=%s\n' "$BUS_ACCESS_KEY" >> "$HERMES_ENV_FILE"
+        fi
+        chmod 600 "$HERMES_ENV_FILE"
+        chown hermes-bus:hermes-bus "$HERMES_ENV_FILE" 2>/dev/null || true
+        echo "hermes bus.env: BUS_ACCESS_KEY 已同步（$(printf %s "$BUS_ACCESS_KEY" | cut -c1-6)…）"
+    fi
+    if grep -q '^BUS_PUSH_SECRET=.' "$HERMES_ENV_FILE"; then
+        echo "注意：bus.env 里单独设了 BUS_PUSH_SECRET，它优先于 BUS_ACCESS_KEY，必须与 agents.json 中 hermes 的 callback_secret 一致"
+    fi
+fi
 
 systemctl restart mcp-agent-group-bus
 BUS_STATE=""
