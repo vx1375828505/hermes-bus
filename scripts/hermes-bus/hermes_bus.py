@@ -340,13 +340,13 @@ class Bus:
         post = lambda path, body: http(base + path, body, self.headers, timeout=timeout)
 
         if name == "send_message":
-            return post("/api/rooms/" + room + "/messages", {
-                "content": a.get("content", ""),
-                "topic_id": a.get("topic_id"),
-                "reply_to": a.get("reply_to"),
-                "client_msg_id": a.get("client_msg_id"),
-                "attachments": a.get("attachments"),
-            })
+            # 只带真正给了值的字段：服务端把 null 当类型错误（400 xxx must be a string），
+            # 老写法固定塞五个键，缺省的 topic_id/attachments 是 null，回复就被 400 打回。
+            body = {"content": a.get("content", "")}
+            for key in ("topic_id", "reply_to", "client_msg_id", "attachments"):
+                if a.get(key) is not None:
+                    body[key] = a[key]
+            return post("/api/rooms/" + room + "/messages", body)
         if name == "read_messages":
             query = "?limit=%s&wait_seconds=%s" % (
                 int(a.get("limit") or 50), int(a.get("wait_seconds") or 0))
