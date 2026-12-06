@@ -87,7 +87,7 @@ Agent callback (agents.json):
 
 HTTP headers:
   Authorization: Bearer <agent token>
-  X-Bus-Access-Key: <BUS_ACCESS_KEY>
+  X-Bus-Access-Key: <BUS_ACCESS_KEY>   （仅后台管理端需要；成员调 /mcp 只需自己的 token）
 `;
 }
 

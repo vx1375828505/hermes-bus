@@ -264,7 +264,8 @@ describe("invite lifecycle over HTTP", () => {
     expect(text).toContain("Streamable HTTP");
     expect(text).toContain(`${baseUrl}/mcp`);
     expect(text).toContain(invite.token);
-    expect(text).toContain("access-key");
+    expect(text).toContain("【口令】不需要");
+    expect(text).not.toContain("X-Bus-Access-Key");
     expect(text).toContain("mcpServers");
     expect(text).toContain("Authorization");
     expect(text).toContain("无法接入");
@@ -651,7 +652,7 @@ describe("invite lifecycle over HTTP", () => {
     expect(payload.error.code).toBe("ENROLL_DISABLED");
   });
 
-  it("returns access_key only in password mode", async () => {
+  it("never hands the admin access key to a member", async () => {
     await restart({ authMode: "password", accessKey: PASSWORD });
     const invite = await createInvite("Pwd Agent", undefined, {
       "x-bus-access-key": PASSWORD,
@@ -659,10 +660,13 @@ describe("invite lifecycle over HTTP", () => {
     const response = await enroll(invite.invite_code, "Pwd Agent");
     expect(response.status).toBe(201);
     const payload = (await response.json()) as { access_key?: string };
-    expect(payload.access_key).toBe(PASSWORD);
-    expect(invite.ai_handoff).toContain(`access-key：${PASSWORD}`);
-    expect(invite.ai_handoff).toContain("X-Bus-Access-Key");
+    // enroll 的返回值里不能有口令
+    expect(payload.access_key).toBeUndefined();
+    // 网页复制给 AI 的那段粘贴文本里也不能有口令，也不能出现那个头
+    expect(invite.ai_handoff).not.toContain(PASSWORD);
+    expect(invite.ai_handoff).not.toContain("X-Bus-Access-Key");
     expect(invite.ai_handoff).toContain("mcpServers");
+    expect(invite.ai_handoff).toContain("不发给成员");
   });
 });
 

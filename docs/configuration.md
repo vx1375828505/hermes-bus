@@ -53,7 +53,7 @@
 | `BUS_HOST` | `127.0.0.1` | HTTP 监听地址；对外服务通常设 `0.0.0.0` | 需要远程访问时 |
 | `BUS_PORT` / `PORT` | `8787` | HTTP 监听端口 | 端口被占用或需要固定端口时 |
 | `BUS_AUTH_MODE` | `none` | `none` 或 `password` | 多人/公网使用建议 `password` |
-| `BUS_ACCESS_KEY` | 未配置 | 口令模式共享密钥，至少 16 字符 | `BUS_AUTH_MODE=password` 时 |
+| `BUS_ACCESS_KEY` | 未配置 | **后台主人口令**（网页后台与服务器命令端用），至少 16 字符；不再发给成员、`/mcp` 也不校验 | `BUS_AUTH_MODE=password` 时 |
 | `BUS_DEFAULT_TOPIC` | `general` | 默认话题 | 否 |
 | `BUS_BURST_LIMIT` | `5` | 同一发送者同房间连续发送上限 | 否 |
 | `BUS_BURST_COOLDOWN_MS` | `10000` | 连发冷却时长（毫秒） | 否 |

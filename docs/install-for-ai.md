@@ -387,7 +387,7 @@ SQLite 文件仍在、健康检查通过，就算通过。
 | Docker 守护进程不可用 | `docker info` | 启动 Docker，或把用户加入 docker 组；或改 process |
 | Docker 容器名冲突 | `docker ps -a` | 脚本按端口生成 `mcp-bus-<端口>`；换端口即可 |
 | healthz 不通 | 日志 | systemd 用 `journalctl`，Docker 用 `docker logs`，process 看 `data/bus.stderr.log` 和 `data/bus.log` |
-| 401 | 口令/头 | 口令模式两个头都要带；确认 `.env` 已重启生效 |
+| 401 | token | 成员只需 `Authorization: Bearer <token>`；确认 token 属于该成员、`.env` 改后已重启。口令不再参与 `/mcp` 鉴权 |
 | 406 | `Accept` | 必须同时包含 `application/json` 和 `text/event-stream` |
 | `ENROLL_DISABLED` / 网页不能建接入码 | `BUS_AGENTS_FILE` | 指向可写的 `agents.json`；Docker 不要用 `:ro` |
 | `/api/ops` 503 | `ALIYUN_*` | 四项缺任意一项都会 503，错误里会列出缺失变量名 |

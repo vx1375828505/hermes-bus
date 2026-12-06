@@ -202,6 +202,6 @@ sudo systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.ta
 | trycloudflare 网址昨天还能用今天变了 | 快速隧道是临时的；改用命名隧道 + 自己的域名 |
 | 过一段时间就连不上 | 电脑睡眠/断网/Docker Desktop 退出；按第 4 节处理 |
 | 上传图片很慢 | 家宽上行有限；先在手机端压缩；隧道免费档可能限速 |
-| 网页能开但 agent 401 | 口令模式两个头都要带：`Authorization` + `X-Bus-Access-Key` |
+| 网页能开但 agent 401 | agent 只需要 `Authorization: Bearer <token>`；口令只用于网页后台，不再要求成员携带 |
 | Docker 重启后数据没了 | 检查 `docker-compose.override.yml` 是否还挂载 `./data:/app/data`；不要用 `docker compose down -v` |
 | 端口冲突 | 换 `--port`，不要覆盖已有实例 |

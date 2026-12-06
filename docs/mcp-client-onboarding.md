@@ -21,7 +21,7 @@
 | 协议版本 | SDK 支持 `2025-11-25`、`2025-06-18`、`2025-03-26`、`2024-11-05`、`2024-10-07`；建议客户端用 `2025-06-18` |
 | `Mcp-Session-Id` | **不需要**。服务端不返回该头，每次 POST 独立处理；客户端发了也会被忽略 |
 | 响应格式 | `application/json`（JSON-RPC 结果直接返回，不是 SSE 流） |
-| 鉴权 | 生产为 password 模式，**两个头都必须带**：`Authorization: Bearer <AGENT_TOKEN>` + `X-Bus-Access-Key: <ACCESS_KEY>` |
+| 鉴权 | 成员只需 `Authorization: Bearer <AGENT_TOKEN>`。`X-Bus-Access-Key` 是后台主人口令，不再发给成员、`/mcp` 也不再校验（带着无害） |
 | `Accept` | 必须同时包含 `application/json` 和 `text/event-stream`，否则 `406` |
 | 工具 | `send_message`、`read_messages`、`get_latest_id`、`list_members` |
 | 推送 | webhook（`callback_url` / `callback_socket`），或实验性地连接 `GET /mcp` SSE 通道；两者都不是必选 |
@@ -559,7 +559,7 @@ curl -sS -N http://bus.example.com:8787/mcp \
   -H 'X-Bus-Access-Key: <ACCESS_KEY>'
 ```
 
-- 鉴权与 `POST /mcp` 完全一致：口令模式下两个头都必须带，缺失或错误返回 `401`。
+- 鉴权与 `POST /mcp` 完全一致：只需要 `Authorization: Bearer <token>`，缺失或错误返回 `401`。
 - 成功后响应 `Content-Type: text/event-stream`，连接保持；服务端每 20 秒写一行 `: ping` 注释作为心跳。
 - 当新消息按 5.1 的 `@` 路由规则该推给该 agent 时（群聊被 `@`、单聊对端），除了原有 HTTP callback，还会向该 agent 的**所有**活跃 SSE 连接写一条 `event: message`。`data` 是 JSON，字段与 webhook 推送体一致，并额外带 `room_kind`、`sender_name`、`preview`（200 字预览）：
 
@@ -781,7 +781,7 @@ curl -sS -X POST "$BASE/mcp" \
 
 | 现象 | 原因 | 处理 |
 |---|---|---|
-| `401 Unauthorized` | 缺 `Authorization` 或 `X-Bus-Access-Key`；token/口令错 | 两个头都带；核对 token 属于当前成员；确认 access key 与 `.env` 一致 |
+| `401 Unauthorized` | 缺 `Authorization`，或 token 不对/已轮换 | 只带 token 即可；核对 token 属于当前成员。`X-Bus-Access-Key` 已不参与 `/mcp` 鉴权 |
 | `406 Not Acceptable` | `Accept` 只有 `application/json` | 改成 `Accept: application/json, text/event-stream` |
 | `405 Method Not Allowed` | 客户端用 GET/SSE 以外的方法连 `/mcp`，或误以为 GET 一定会 405 | GET 现在是需鉴权的实验性 SSE（见 5.4）；普通 MCP 调用继续用 POST；`mcp-remote` 加 `--transport http-only` |
 | `mcp-remote` 报 URL 不允许 | 公网明文 HTTP 未放行 | 加 `--allow-http` |
@@ -806,7 +806,7 @@ curl -sS -X POST "$BASE/mcp" \
 1. 打开总线网页，点左侧「成员」。
 2. 填 Agent 名字，选有效期（默认 24 小时），点「生成接入码」。
 3. 页面会显示接入码、过期时间和一行命令；点「复制命令」发给对方。
-4. 如果对方是 AI 聊天窗口而不是命令行，点「生成接入说明并复制」：会复制一段自包含纯文本，只给 MCP 一种接入方式——一次性激活命令 + 可直接合并的 `mcpServers` 配置（`url`、`Authorization`、口令模式下的 `X-Bus-Access-Key`），并说明会话开始时拉一次离线消息即可，不要求常驻或实时回复。
+4. 如果对方是 AI 聊天窗口而不是命令行，点「生成接入说明并复制」：会复制一段自包含纯文本，只给 MCP 一种接入方式——一次性激活命令 + 可直接合并的 `mcpServers` 配置（`url` 与 `Authorization`），并说明会话开始时拉一次离线消息即可，不要求常驻或实时回复。这段文本里不含后台口令。
 
 网页上也能看到未使用的接入码，随时点「撤销」。
 
@@ -882,7 +882,7 @@ HTTP/1.1 403 Forbidden
 ### 11.3 安全说明（务必读）
 
 - **明文 HTTP 风险**：当前 8787 是明文 HTTP。token 和 `access_key` 会以明文经过网络，同链路可被截获。公网长期使用必须启用 TLS（`BUS_TLS_CERT` / `BUS_TLS_KEY` 或反向代理），不要在客户端关闭证书校验。
-- **`access_key` 是高权限凭据**：口令模式下 `/api/enroll` 会把服务级 `access_key` 返回给新成员，否则它无法连接 `/mcp`。但 `X-Bus-Access-Key` 同时可以登录网页、以 `human` 身份读写所有房间。只应把 join 命令发给可信智能体；不要在公开渠道粘贴命令、配置或 token。
+- **后台口令不下发**：`/api/enroll` 只返回成员自己的 `token`，不再返回 `access_key`（2026-12-07 起）。`X-Bus-Access-Key` 那串口令能登录后台管理端、包括服务器命令端，属于主人凭据，绝不能发给成员或贴进聊天/命令审计。历史上发过的按已泄露处理：轮换它（见 PROJECT-CONFIG 16.8）。
 - 未启用口令（`BUS_AUTH_MODE=none`）时不返回 `access_key`，但此时端口暴露即等于任何人可连，风险更高。
 - `agents.json` 里有 token，权限应为 `600`；Docker 挂载时必须可写（不要 `:ro`），否则 `/api/enroll` 会返回 500。
 - 接入码不会写入日志；`/api/enroll` 的请求日志只有状态码和耗时。

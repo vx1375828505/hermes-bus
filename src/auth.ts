@@ -78,8 +78,11 @@ export function authenticateHttp(
   headers: IncomingHttpHeaders,
   isInactiveInviteToken?: (token: string) => boolean,
 ): AgentConfig {
-  requireAccessKey(config, headers);
-
+  // 成员路径**不再要求主人口令**。以前这里先 requireAccessKey，等于每个智能体
+  // 都必须持有后台主人口令才能调 /mcp——而同一串口令在 isAuthorizedWeb() 里
+  // 就是 human 身份（后台管理端 + 服务器命令端）。口令与成员凭据必须是两样东西：
+  // 成员只用自己的 token，泄露一把不影响后台，也不给后台任何权限。
+  // 仍然允许客户端照旧带 X-Bus-Access-Key（老桥接脚本会带），只是不再校验它。
   const token = parseBearer(headerValue(headers, "authorization"));
   if (!token) {
     // 无口令模式下允许不带 token，使用配置的默认身份；password 模式必须带 token。

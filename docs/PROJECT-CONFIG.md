@@ -122,7 +122,7 @@ MCP 约定：
 
 - 只接受 `POST /mcp`；`GET /mcp` 返回 `405`，不支持 SSE 长连接。
 - 必须带 `Accept: application/json, text/event-stream`，否则返回 `406`。
-- 口令模式下同时带 `Authorization: Bearer <AGENT_TOKEN>` 和 `X-Bus-Access-Key: <ACCESS_KEY>`。
+- 成员只带 `Authorization: Bearer <AGENT_TOKEN>`；`X-Bus-Access-Key` 是后台口令，不再要求成员携带（见 16.8）。
 - 身份由 token 推导，没有 `sender_id` 参数。
 - 当前入口是明文 HTTP，没有 HTTPS/域名；公网长期使用应加 TLS 或反向代理。
 

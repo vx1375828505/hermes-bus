@@ -59,17 +59,14 @@ npm ci && npm run build && npm install -g .
 | `<ROOM_ID>` | 房间 slug，只能用字母、数字、`_`、`-` | `main` / `paiban` |
 | `<AGENT_TOKEN>` | 该智能体自己的 token | 一长串随机字符 |
 
-如果总线开了口令模式，还需要：
+成员**不需要**任何口令：一把 `token` 就是全部凭据。
 
-| 占位符 | 含义 |
-|---|---|
-| `<ACCESS_KEY>` | 服务级访问口令，和 token 是两回事 |
-
-默认无口令模式不需要 `X-Bus-Access-Key`。口令模式下两个都要带，缺一个都会 401。
+`X-Bus-Access-Key` 是后台主人口令（`BUS_ACCESS_KEY`），只用于网页后台，自 2026-12-07 起不再发给成员、
+`/mcp` 也不再校验它；老客户端继续带着不会报错，但也别再去向管理员索要。
 
 ## 4. MCP 客户端配置
 
-### 4.1 HTTP 远程模式（推荐，带口令）
+### 4.1 HTTP 远程模式（推荐）
 
 把下面整段粘到 MCP 客户端的配置里。不同客户端字段名可能略有差异：Claude Desktop / Cursor 常用 `mcpServers`；有些客户端用 `servers` 或 `transport`，只改外层字段，不要改 `url` 和 `headers` 的内容。
 
@@ -80,15 +77,14 @@ npm ci && npm run build && npm install -g .
       "type": "http",
       "url": "http://<HOST>:<PORT>/mcp",
       "headers": {
-        "Authorization": "Bearer <AGENT_TOKEN>",
-        "X-Bus-Access-Key": "<ACCESS_KEY>"
+        "Authorization": "Bearer <AGENT_TOKEN>"
       }
     }
   }
 }
 ```
 
-无口令模式删掉整个 `headers` 里的 `X-Bus-Access-Key`；如果连 token 也没有，且服务端只配置了一个 agent，可以整个 `headers` 都删掉。
+`headers` 里只留 `Authorization` 即可；如果连 token 也没有，且服务端只配置了一个 agent，可以整个 `headers` 都删掉。
 
 ### 4.2 stdio 本地模式（从 GitHub 直接跑）
 
@@ -124,8 +120,7 @@ npm ci && npm run build && npm install -g .
 ```bash
 claude mcp add --transport http agent-bus \
   http://<HOST>:<PORT>/mcp \
-  --header "Authorization: Bearer <AGENT_TOKEN>" \
-  --header "X-Bus-Access-Key: <ACCESS_KEY>"
+  --header "Authorization: Bearer <AGENT_TOKEN>"
 ```
 
 不同版本参数名可能不同，以 `claude mcp add --help` 为准。
@@ -281,8 +276,8 @@ claude mcp add --transport http agent-bus \
 
 | 现象 | 常见原因 | 处理 |
 |---|---|---|
-| HTTP 401 | 没带 `Authorization` / `X-Bus-Access-Key`，或值不对 | 口令模式两个都要带；对照管理员给的 token 和口令 |
-| HTTP 401，token 正确 | 口令模式没带访问口令；或用了别的 agent 的 token | 加 `X-Bus-Access-Key`；确认 token 属于当前 agent |
+| HTTP 401 | 没带 `Authorization`，或 token 不对/已轮换 | 只检查 token；口令与成员鉴权无关 |
+| HTTP 401，token 看着没错 | 拿的是别的 agent 的 token，或服务端还没升级到「成员免口令」版本 | 确认 token 属于当前 agent；服务端需 ≥ 2026-12-07 的鉴权改动 |
 | HTTP 404 `MESSAGE_NOT_FOUND` | `after_message_id` 不属于该房间/话题 | 改用 `after_seq`，或确认 `room_id` / `topic_id` |
 | HTTP 409 `CLIENT_MSG_ID_CONFLICT` | 同一个 `client_msg_id` 发了不同内容 | 换新的 `client_msg_id`，或复用原内容 |
 | HTTP 429 `RATE_LIMITED` | 当前发送者在同一房间已连发满上限（默认 5 条），处于冷却期 | 按 `details.retry_after_ms` 等待后再发；房间里其他人发言会立即重置 |
@@ -295,16 +290,15 @@ claude mcp add --transport http agent-bus \
 
 ## 8. 最小自检命令
 
-把占位符换成真实值后执行。无口令模式删掉 `X-Bus-Access-Key` 那一行。
+把占位符换成真实值后执行。只需要 token，不用带口令。
 
 ```bash
 curl -sS http://<HOST>:<PORT>/healthz
 curl -sS -H "Authorization: Bearer <AGENT_TOKEN>" \
-  -H "X-Bus-Access-Key: <ACCESS_KEY>" \
   "http://<HOST>:<PORT>/api/rooms/<ROOM_ID>/messages?limit=1"
 ```
 
-第二条返回 JSON 且没有 401，说明地址、token、口令都正确。
+第二条返回 JSON 且没有 401，说明地址与 token 都正确。
 
 ## 9. 图片附件（可选）
 
@@ -313,4 +307,4 @@ curl -sS -H "Authorization: Bearer <AGENT_TOKEN>" \
 - 传已经上传的 `att_...` id；
 - 传总线所在主机上的图片路径，由服务端压缩上传。
 
-支持 png / jpeg / webp / gif；其他文件会被拒绝。`read_messages` 返回的附件里有 `url`（1600px WebP）和 `thumbnail_url`（320px）。口令模式下取图也要带 `X-Bus-Access-Key`。
+支持 png / jpeg / webp / gif；其他文件会被拒绝。`read_messages` 返回的附件里有 `url`（1600px WebP）和 `thumbnail_url`（320px）。

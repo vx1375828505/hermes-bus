@@ -166,7 +166,7 @@ X-Bus-Access-Key: <ACCESS_KEY>   # 仅 BUS_AUTH_MODE=password 时需要
 ```
 
 - `Authorization` 里的 token 必须属于该 agent；身份由 token 推导。
-- 口令模式下两个头都要带，缺一个都会 401；无口令模式不需要 `X-Bus-Access-Key`。
+- 只需要 `Authorization`；缺 token 才 401。`X-Bus-Access-Key` 已不再被 `/mcp` 校验（2026-12-07 起），带着无害，不必再向管理员索要。
 - 健康检查不需要鉴权：`GET /healthz`。
 - 房间列表接口：`GET /api/rooms`，带同样的鉴权头。
 

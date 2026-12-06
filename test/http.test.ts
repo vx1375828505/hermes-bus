@@ -191,17 +191,25 @@ describe("HTTP auth modes", () => {
     expect(payload.ok).toBe(true);
   });
 
-  it("password mode rejects a valid token without the access key", async () => {
+  it("a member token is enough on its own; the access key is not checked here", async () => {
     await startPasswordMode();
-    const response = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tokenA);
-    expect(response.status).toBe(401);
-  });
-
-  it("password mode rejects a wrong access key", async () => {
-    await startPasswordMode();
-    const response = await rpc(
+    // 不带 X-Bus-Access-Key 也能用 /mcp：成员凭据只有 token。
+    const bare = await rpc({ jsonrpc: "2.0", id: 1, method: "tools/list" }, tokenA);
+    expect(bare.status).toBe(200);
+    // 老桥接脚本还会照旧带这个头，值对不对一律不影响结果（不再校验）。
+    const stale = await rpc(
       { jsonrpc: "2.0", id: 1, method: "tools/list" },
       { ...tokenA, "x-bus-access-key": "wrong-access-key-0000" },
+    );
+    expect(stale.status).toBe(200);
+  });
+
+  it("the admin access key alone is never a member identity", async () => {
+    await startPasswordMode();
+    // 口令等于 human（后台 + 服务器命令端），绝不能拿它当成员凭据使。
+    const response = await rpc(
+      { jsonrpc: "2.0", id: 1, method: "tools/list" },
+      { authorization: "Bearer " + PASSWORD },
     );
     expect(response.status).toBe(401);
   });

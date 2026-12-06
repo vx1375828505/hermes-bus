@@ -124,12 +124,12 @@ function invitePayload(origin: string, invite: PublicInvite): Record<string, unk
 
 /**
  * 给任意 AI 的直接粘贴文本：只给 MCP 接入方式——一次性激活命令 + mcpServers 配置。
- * token 在生成接入码时就已经固定，网页直接填入；access_key 和房间同样来自当前服务配置与网页当前房间。
+ * token 在生成接入码时就已经固定，网页直接填入；房间来自当前服务配置与网页当前房间。
+ * 这里**绝不出现主人口令**：成员只需要自己的 token（见 auth.ts 的 authenticateHttp）。
  */
 function buildAiHandoff(
   origin: string,
   invite: PublicInvite,
-  accessKey?: string,
   roomId?: string,
 ): string {
   const mcpUrl = `${origin}/mcp`;
@@ -138,19 +138,14 @@ function buildAiHandoff(
   const roomLine = roomId
     ? `【房间】${roomId}（注册后自动建好的 human↔你的单聊，已在其中）`
     : "【房间】未指定（激活后以返回值里的 room_id 为准）";
-  const accessLine = accessKey
-    ? `access-key：${accessKey}`
-    : "access-key：无（no-auth 模式，不用带）";
-  const headers = accessKey
-    ? `{"Authorization":"Bearer ${token}","X-Bus-Access-Key":"${accessKey}"}`
-    : `{"Authorization":"Bearer ${token}"}`;
+  const headers = `{"Authorization":"Bearer ${token}"}`;
   const mcpConfig = `{"mcpServers":{"agent-bus":{"type":"http","url":"${mcpUrl}","headers":${headers}}}}`;
   const activate = `curl -fsSL ${origin}/join.sh | sh -s -- --invite ${shellQuote(invite.invite_code)} --name ${shellQuote(name)}`;
   return [
     `这是 MCP 服务器（Model Context Protocol，Streamable HTTP，POST ${mcpUrl}）。`,
     `【总线】${origin}`,
     `【token】${token}（属于你，不要外传）`,
-    accessLine,
+    "【口令】不需要：成员只用上面这把 token；后台管理口令不发给成员，也不要求成员携带。",
     roomLine,
     `【先激活，只跑一次】${activate}`,
     "把这段合并进客户端的 mcpServers，然后重启客户端：",
@@ -499,9 +494,7 @@ async function handleApi(
       token: result.agent.token,
       room_id: directRoom.room_id,
       mcp_url: `${origin}/mcp`,
-      ...(config.authMode === "password" && config.accessKey
-        ? { access_key: config.accessKey }
-        : {}),
+      // 故意不返回 access_key：那是后台主人口令，不是成员凭据。
     });
     return true;
   }
@@ -1048,7 +1041,6 @@ async function handleApi(
       });
       const roomId = asOptionalString(body.room_id, "room_id");
       if (roomId) validateSlug(roomId, "room_id");
-      const accessKey = config.authMode === "password" ? config.accessKey : undefined;
       // 没有显式指定房间时，默认填注册后自动建立的单聊：它的 agent id 已在
       // 生成接入码时预留，所以 room_id 在 enroll 前后保持一致，命令可直接跑。
       const handoffRoomId = roomId ?? invite.room_id;
@@ -1056,8 +1048,7 @@ async function handleApi(
         invite: {
           ...invitePayload(origin, invite),
           mcp_url: `${origin}/mcp`,
-          ...(accessKey ? { access_key: accessKey } : {}),
-          ai_handoff: buildAiHandoff(origin, invite, accessKey, handoffRoomId),
+          ai_handoff: buildAiHandoff(origin, invite, handoffRoomId),
         },
       });
       return true;
