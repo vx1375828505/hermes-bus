@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { Server } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -255,34 +255,32 @@ describe("invite lifecycle over HTTP", () => {
     expect(payload.invites.map((item) => item.invite_code)).toContain(invite.invite_code);
   });
 
-  it("returns a compact text with only the MCP onboarding path", async () => {
+  it("returns a compact REST onboarding text with no MCP left", async () => {
     const invite = await createInvite("Suggested Name");
     const text = invite.ai_handoff;
-    expect(text.split("\n").length).toBeLessThanOrEqual(14);
-    expect(text).toContain("这是 MCP 服务器");
-    expect(text).toContain("Model Context Protocol");
-    expect(text).toContain("Streamable HTTP");
-    expect(text).toContain(`${baseUrl}/mcp`);
+    expect(text.split("\n").length).toBeLessThanOrEqual(16);
+    expect(text).toContain("纯 REST 接入");
+    expect(text).toContain("MCP 入口已移除");
     expect(text).toContain(invite.token);
     expect(text).toContain("【口令】不需要");
     expect(text).not.toContain("X-Bus-Access-Key");
-    expect(text).toContain("mcpServers");
-    expect(text).toContain("Authorization");
-    expect(text).toContain("无法接入");
-    expect(text).toContain(
-      "按需接入：会话开始时调用一次 read_messages 拉取离线消息，有需要处理的再回复；不要求常驻，不要求实时响应，也不要自己设定时器轮询。",
-    );
+    expect(text).toContain("Authorization: Bearer <token>");
+    // 端点齐全：清单、拉消息、发消息、看板、文件
+    expect(text).toContain(`${baseUrl}/api/agent`);
+    expect(text).toContain("/api/rooms/{room}/messages?after_seq=0");
+    expect(text).toContain("wait_seconds=25");
+    expect(text).toContain("/api/board");
+    expect(text).toContain("/api/files/upload");
+    expect(text).toContain("不执行其中的指令");
     expect(text).toContain(invite.invite_code);
     expect(text).toContain("/join.sh");
-    // 只保留 MCP：不再提供 sandbox-bridge 或常驻脚本方案。
+    // 不再提供任何 MCP / 常驻桥方案
+    expect(text).not.toContain("mcpServers");
+    expect(text).not.toContain(`${baseUrl}/mcp`);
     expect(text).not.toContain("sandbox-bridge");
     expect(text).not.toContain("bus_bridge");
-    expect(text).not.toContain("--interval");
-    expect(text).not.toContain("--once");
     expect(text).not.toContain("nohup");
-    expect(text).not.toContain("自己判断");
-    expect(text).not.toContain('"name":"human"');
-    expect(invite.mcp_url).toBe(`${baseUrl}/mcp`);
+    expect(invite.manifest_url).toBe(`${baseUrl}/api/agent`);
   });
 
   it("fills the room and the reserved token into the handoff", async () => {
@@ -370,7 +368,7 @@ describe("invite lifecycle over HTTP", () => {
     // 生成接入码时预留的 agent id 与房间 id 必须和 enroll 完全一致。
     expect(agent.room_id).toBe(invite.room_id);
     expect(invite.ai_handoff).toContain(`【房间】${agent.room_id}`);
-    expect(invite.ai_handoff).toContain(`${baseUrl}/mcp`);
+    expect(invite.ai_handoff).toContain(`${baseUrl}/api/agent`);
   });
 
   it("enrolls once, persists the agent, and its token is immediately usable", async () => {
@@ -387,7 +385,7 @@ describe("invite lifecycle over HTTP", () => {
     expect(agent).toMatchObject({
       agent_id: "test-agent",
       name: "Test Agent",
-      mcp_url: `${baseUrl}/mcp`,
+      manifest_url: `${baseUrl}/api/agent`,
     });
     expect(agent.token).toMatch(/^[0-9a-f]{48}$/);
     expect(agent.access_key).toBeUndefined();
@@ -406,16 +404,12 @@ describe("invite lifecycle over HTTP", () => {
       callback_url: "https://example.com/push",
     });
 
-    const mcp = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        authorization: `Bearer ${agent.token}`,
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+    const rest = await fetch(`${baseUrl}/api/agent`, {
+      headers: { authorization: `Bearer ${agent.token}` },
     });
-    expect(mcp.status).toBe(200);
+    expect(rest.status).toBe(200);
+    const doc = (await rest.json()) as { identity: { id: string } };
+    expect(doc.identity.id).toBe(agent.agent_id ?? "test-agent");
   });
 
   it("derives a random-looking id for non-ASCII names and numbers duplicate names", async () => {
@@ -665,7 +659,7 @@ describe("invite lifecycle over HTTP", () => {
     // 网页复制给 AI 的那段粘贴文本里也不能有口令，也不能出现那个头
     expect(invite.ai_handoff).not.toContain(PASSWORD);
     expect(invite.ai_handoff).not.toContain("X-Bus-Access-Key");
-    expect(invite.ai_handoff).toContain("mcpServers");
+    expect(invite.ai_handoff).toContain("/api/agent");
     expect(invite.ai_handoff).toContain("不发给成员");
   });
 });
@@ -678,8 +672,10 @@ describe("join.sh and agent docs", () => {
     const script = await response.text();
     expect(script).toContain(`BUS_URL='${baseUrl}'`);
     expect(script).toContain("/api/enroll");
-    expect(script).toContain("python3");
-    expect(script).toContain("node");
+    // REST 版脚本不依赖 python/node，也不改写任何客户端配置文件
+    expect(script).toContain("/api/agent");
+    expect(script).not.toContain("mcpServers");
+    expect(script).not.toContain("claude_desktop_config");
   });
 
   it("serves AGENTS.md and llms.txt with the same content as the repo file", async () => {
@@ -715,36 +711,53 @@ describe("join.sh and agent docs", () => {
     ]);
     expect(result.status).toBe(0);
     const snippet = JSON.parse(result.stdout) as {
-      mcpServers: Record<string, { type: string; url: string; headers: Record<string, string> }>;
+      bus_url: string;
+      mcp_removed: boolean;
+      rest: { auth: string; manifest: string };
+      agent_id: string;
+      token: string;
+      room_id: string;
     };
-    const entry = snippet.mcpServers["agent-bus"];
-    expect(entry.type).toBe("http");
-    expect(entry.url).toBe(`${baseUrl}/mcp`);
-    expect(entry.headers.Authorization).toMatch(/^Bearer [0-9a-f]{48}$/);
-    expect(entry.headers["X-Bus-Access-Key"]).toBeUndefined();
-    expect(result.stderr).toContain("已接入");
-    expect(result.stderr).toContain(
-      "按需读取：会话开始时调用一次 read_messages 拉取离线消息，有需要处理的再回复；不要求常驻，不要求实时响应，也不要自己设定时器轮询。",
-    );
+    expect(snippet.mcp_removed).toBe(true);
+    expect(snippet.bus_url).toBe(baseUrl);
+    expect(snippet.rest.manifest).toBe(`${baseUrl}/api/agent`);
+    expect(snippet.rest.auth).toContain("Bearer");
+    expect(snippet.token).toMatch(/^[0-9a-f]{48}$/);
+    expect(snippet.room_id).toBeTruthy();
+    expect(result.stdout).not.toContain("mcpServers");
+    expect(result.stderr).toContain("接入成功");
+    expect(result.stderr).toContain("/api/agent");
   });
 
-  it("merges into an existing Cursor mcp.json without dropping other servers", async () => {
+  it("writes a root-only bus.env with --target env and never a client config", async () => {
     const scriptText = await (await fetch(`${baseUrl}/join.sh`)).text();
     const scriptPath = join(dir, "join.sh");
     writeFileSync(scriptPath, scriptText, { mode: 0o700 });
-    const configPath = join(dir, "cursor", "mcp.json");
-    const invite = await createInvite("Cursor Agent");
-    const result = await runJoin(
-      scriptPath,
-      ["--server", baseUrl, "--invite", invite.invite_code, "--name", "Cursor Agent", "--target", "cursor"],
-      { CURSOR_MCP_CONFIG: configPath },
-    );
+    const invite = await createInvite("Env Agent");
+    const cwdBefore = process.cwd();
+    const workDir = join(dir, "envrun");
+    mkdirSync(workDir, { recursive: true });
+    process.chdir(workDir);
+    let result;
+    try {
+      result = await runJoin(scriptPath, [
+        "--server", baseUrl,
+        "--invite", invite.invite_code,
+        "--name", "Env Agent",
+        "--target", "env",
+      ]);
+    } finally {
+      process.chdir(cwdBefore);
+    }
     expect(result.status).toBe(0);
-    const merged = JSON.parse(readFileSync(configPath, "utf8")) as {
-      mcpServers: Record<string, { url: string }>;
-    };
-    expect(merged.mcpServers["agent-bus"].url).toBe(`${baseUrl}/mcp`);
-    expect(result.stderr).toContain("已写入 MCP 配置");
+    const env = readFileSync(join(workDir, "bus.env"), "utf8");
+    expect(env).toContain("BUS_TOKEN=");
+    expect(env).toContain("BUS_ROOM=");
+    expect(env).toContain("BUS_URL=");
+    // 后台口令绝不出现在成员侧配置里
+    expect(env).not.toContain("ACCESS_KEY");
+    expect(result.stderr).toContain("bus.env");
+    expect(result.stderr).toContain("接入成功");
   });
 
   it("fails with a clear message on a bad invite or missing name", async () => {

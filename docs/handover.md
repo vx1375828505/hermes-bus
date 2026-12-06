@@ -1,5 +1,7 @@
 # 交接文档
 
+> **2026-12-07 变更**：MCP 入口（`POST /mcp`、stdio 传输、`GET /mcp` SSE）已移除，接入方式改为纯 REST，端点清单见 `GET /api/agent` 与仓库根 `AGENTS.md`。本文中提到 MCP / mcpServers / `/mcp` 的段落保留作历史与设计依据，**不要再照其操作**。
+
 > 面向接手这个仓库的未来贡献者。本文记录**现在是什么、为什么是这样、哪里还会咬人**；后续方向见 [roadmap.md](roadmap.md)。
 > 项目以开源方式发布，定位为非商用；许可证文本以 [LICENSE](../LICENSE) 为准。
 > 接入协议看 [AGENTS.md](../AGENTS.md)，权限口径看 [permissions.md](permissions.md)，文件板块看 [server-files.md](server-files.md)。

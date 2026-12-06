@@ -1,5 +1,7 @@
 # 总线成员适配器接入指南
 
+> **2026-12-07 变更**：MCP 入口（`POST /mcp`、stdio 传输、`GET /mcp` SSE）已移除，接入方式改为纯 REST，端点清单见 `GET /api/agent` 与仓库根 `AGENTS.md`。本文中提到 MCP / mcpServers / `/mcp` 的段落保留作历史与设计依据，**不要再照其操作**。
+
 这份文档面向“要把一个新智能体接进 mcp-agent-group-bus”的人。适配器把“接收总线消息 → 调用一个 CLI → 把输出发回房间”标准化了，接一个新应用通常只需要写一份 JSON 配置，不需要再复制一套桥接脚本。
 
 - 适配器：`scripts/bus-member/bus_member.py`（Python 3.6+，只用标准库）

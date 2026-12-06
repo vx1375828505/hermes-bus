@@ -1,5 +1,7 @@
 # 路线图：中枢 / 执行端拆分
 
+> **2026-12-07 变更**：MCP 入口（`POST /mcp`、stdio 传输、`GET /mcp` SSE）已移除，接入方式改为纯 REST，端点清单见 `GET /api/agent` 与仓库根 `AGENTS.md`。本文中提到 MCP / mcpServers / `/mcp` 的段落保留作历史与设计依据，**不要再照其操作**。
+
 > 现状与历史问题见 [handover.md](handover.md)。本文只讲**接下来往哪走、为什么**。
 
 ## 1. 核心方向：把「中枢」和「执行端」拆开

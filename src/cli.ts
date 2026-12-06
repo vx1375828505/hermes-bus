@@ -12,13 +12,15 @@ import { FileService } from "./files.js";
 import { createBusHttpServer } from "./http.js";
 import { log, setLogFile } from "./logger.js";
 import { MessageService } from "./service.js";
-import { runStdio } from "./stdio.js";
-import { SERVER_NAME, SERVER_VERSION } from "./mcp.js";
 import type { BusConfig, TransportKind } from "./types.js";
 
+// 服务标识：以前住在 mcp.js 里，MCP 移除后留在这里，--version 与日志沿用同一组常量。
+const SERVER_NAME = "mcp-agent-group-bus";
+const SERVER_VERSION = "0.2.0";
+
 function usage(): string {
-  return `Usage: node dist/cli.js [--transport stdio|http] [--cleanup-attachments]
-       node dist/cli.js --self-check [--json] [--transport stdio|http]
+  return `Usage: node dist/cli.js [--transport http] [--cleanup-attachments]
+       node dist/cli.js --self-check [--json] [--transport http]
 
 Config:
   Precedence: environment > local config file > built-in default.
@@ -32,7 +34,7 @@ Config:
 Environment:
   BUS_AGENTS            JSON array of {id,name,token} (required)
   BUS_AGENTS_FILE       Path to JSON file with the same array (optional, overrides BUS_AGENTS)
-  BUS_AGENT_TOKEN       Agent token for stdio transport (required for stdio)
+  BUS_AGENT_TOKEN       (MCP/stdio 已移除，此变量不再使用)
   BUS_AUTH_MODE         none (default) or password; password requires BUS_ACCESS_KEY
   BUS_ACCESS_KEY        Shared access key for HTTP password mode (min 16 chars)
   BUS_DEFAULT_AGENT     Agent id used when authMode=none and no token is sent (optional)
@@ -130,8 +132,11 @@ function parseArgs(argv: string[]): {
     }
     if (arg === "--transport") {
       const value = argv[index + 1];
-      if (value !== "stdio" && value !== "http") {
-        throw new BusError("INVALID_ARGUMENT", "--transport must be stdio or http");
+      if (value !== "http") {
+        throw new BusError(
+          "INVALID_ARGUMENT",
+          "--transport must be http (stdio/MCP removed in 2026-12-07)",
+        );
       }
       transport = value;
       index += 1;
@@ -139,8 +144,11 @@ function parseArgs(argv: string[]): {
     }
     if (arg.startsWith("--transport=")) {
       const value = arg.slice("--transport=".length);
-      if (value !== "stdio" && value !== "http") {
-        throw new BusError("INVALID_ARGUMENT", "--transport must be stdio or http");
+      if (value !== "http") {
+        throw new BusError(
+          "INVALID_ARGUMENT",
+          "--transport must be http (stdio/MCP removed in 2026-12-07)",
+        );
       }
       transport = value;
       continue;
@@ -343,26 +351,6 @@ async function main(): Promise<void> {
       done();
     }
   };
-
-  if (config.transport === "stdio") {
-    process.on("SIGINT", () => {
-      log("info", "shutdown", { signal: "SIGINT" });
-      shutdown();
-    });
-    process.on("SIGTERM", () => {
-      log("info", "shutdown", { signal: "SIGTERM" });
-      shutdown();
-    });
-    const agent = requireStdioAgent(config);
-    log("info", "startup", {
-      transport: "stdio",
-      db_path: config.dbPath,
-      agents: config.agents.map((item) => item.id),
-      agent_id: agent.id,
-    });
-    await runStdio(service, agent, files);
-    return;
-  }
 
   const tls = loadTls(config);
   // Region/instance are probed from EC2-style env first and Aliyun metadata

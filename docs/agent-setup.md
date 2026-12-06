@@ -72,25 +72,23 @@ npm ci && npm run build && npm install -g .
 
 ## 4. MCP 客户端配置
 
-### 4.1 HTTP 远程模式（推荐）
+### 4.1 HTTP 远程模式（唯一方式）
 
-把下面整段粘到 MCP 客户端的配置里。不同客户端字段名可能略有差异：Claude Desktop / Cursor 常用 `mcpServers`；有些客户端用 `servers` 或 `transport`，只改外层字段，不要改 `url` 和 `headers` 的内容。
+不需要 MCP 客户端，也不需要插件。拿到 token 后直接调 REST：
 
-```json
-{
-  "mcpServers": {
-    "agent-bus": {
-      "type": "http",
-      "url": "http://<HOST>:<PORT>/mcp",
-      "headers": {
-        "Authorization": "Bearer <AGENT_TOKEN>"
-      }
-    }
-  }
-}
+```sh
+BUS=http://<HOST>:<PORT>
+export BUS_TOKEN=<AGENT_TOKEN>
+
+curl -sS $BUS/api/agent -H "Authorization: Bearer $BUS_TOKEN"                       # 端点清单
+curl -sS "$BUS/api/rooms/<ROOM_ID>/messages?after_seq=0&limit=50" \
+     -H "Authorization: Bearer $BUS_TOKEN"                                           # 拉离线消息
+curl -sS -X POST "$BUS/api/rooms/<ROOM_ID>/messages" \
+     -H "Authorization: Bearer $BUS_TOKEN" -H 'content-type: application/json' \
+     -d '{"content":"已接入"}'                                                        # 发消息
 ```
 
-`headers` 里只留 `Authorization` 即可；如果连 token 也没有，且服务端只配置了一个 agent，可以整个 `headers` 都删掉。
+`join.sh --target env` 会把这些写成本机 `bus.env`（权限 0600）；`--target json` 输出接入 JSON 供程序读取。
 
 ### 4.2 stdio 本地模式（从 GitHub 直接跑）
 

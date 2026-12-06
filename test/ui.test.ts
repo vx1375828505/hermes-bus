@@ -66,26 +66,36 @@ async function patchJson(path: string, body: unknown, headers: Record<string, st
   });
 }
 
+// MCP 已移除：把 send_message 映射到 REST，其余用例保持原样。
 async function callTool(name: string, args: unknown, headers: Record<string, string> = {}) {
-  const response = await api("/mcp", {
+  if (name !== "send_message") throw new Error(`callTool: ${name} 需要改写为对应 REST 路由`);
+  const a = args as {
+    room_id: string;
+    content?: string;
+    topic_id?: string;
+    client_msg_id?: string;
+    reply_to?: string;
+    attachments?: string[];
+  };
+  const response = await api(`/api/rooms/${a.room_id}/messages`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
-      accept: "application/json, text/event-stream",
+      // 原 MCP 用例不带 headers 时走默认成员身份；REST 不带 token 会被当主人，
+      // 所以这里补上 agentA 的 token，保持这些用例的语义不变。
+      authorization: `Bearer ${agentA.token}`,
       ...headers,
     },
     body: JSON.stringify({
-      jsonrpc: "2.0",
-      id: 1,
-      method: "tools/call",
-      params: { name, arguments: args },
+      content: a.content,
+      topic_id: a.topic_id,
+      client_msg_id: a.client_msg_id,
+      reply_to: a.reply_to,
+      attachments: a.attachments,
     }),
   });
-  expect(response.status).toBe(200);
-  const payload = (await response.json()) as {
-    result: { structuredContent: Record<string, unknown> };
-  };
-  return payload.result.structuredContent;
+  expect(response.status).toBe(201);
+  return (await response.json()) as Record<string, unknown>;
 }
 
 async function startServer(overrides: Partial<BusConfig> = {}): Promise<void> {
@@ -526,6 +536,9 @@ describe("contacts and conversations", () => {
     expect(beforePayload.contacts.map((contact) => contact.id)).toEqual(["human"]);
     expect(beforePayload.contacts[0].kind).toBe("human");
 
+    // 房间必须在这条用例的“活动之前”快照之后建：seedRoom 会登记联系人，
+    // 提前建就把要证明的事（只在活动后出现）先破坏了。
+    seedRoom("seed-room", [agentA]);
     await callTool("send_message", { room_id: "seed-room", content: "hello" });
 
     const after = await api("/api/contacts");
@@ -539,6 +552,7 @@ describe("contacts and conversations", () => {
   });
 
   it("creates a single chat, reuses it, and fills an empty group later", async () => {
+    seedRoom("seed-room", [agentA]);
     await callTool("send_message", { room_id: "seed-room", content: "hello" });
 
     const single = await postJson("/api/rooms", { name: "你好", member_ids: ["agent-a"] });
@@ -585,6 +599,8 @@ describe("contacts and conversations", () => {
   });
 
   it("creates a group and lets the web edit identity cards", async () => {
+    seedRoom("seed-a", [agentA]);
+    seedRoom("seed-b", [agentA, agentB]);
     await callTool("send_message", { room_id: "seed-a", content: "a" });
     await callTool(
       "send_message",
@@ -692,7 +708,7 @@ describe("attachments", () => {
     expect(historyPayload.messages[0].attachments[0].id).toBe(uploaded.attachment.id);
   });
 
-  it("accepts a server-local image path through the MCP send_message tool", async () => {
+  it("accepts a server-local image path through REST attachments", async () => {
     seedRoom("main", [agentA]);
     const photo = await makePhoto(800, 600);
     const filePath = join(dir, "local.jpg");

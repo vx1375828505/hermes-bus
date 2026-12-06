@@ -385,17 +385,9 @@ describe("pending 接入码", () => {
     expect(rows.count).toBe(0);
   });
 
-  it("MCP 入口返回 403", async () => {
+  it("REST 入口对未激活的接入码返回 403", async () => {
     const before = snapshot();
-    const response = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        ...bearer(pendingToken),
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
+    const response = await fetch(`${baseUrl}/api/agent`, { headers: bearer(pendingToken) });
     expect(response.status).toBe(403);
     expect(snapshot()).toBe(before);
   });

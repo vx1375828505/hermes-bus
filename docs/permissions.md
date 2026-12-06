@@ -1,5 +1,7 @@
 # 权限矩阵（写死）
 
+> **2026-12-07 变更**：MCP 入口（`POST /mcp`、stdio 传输、`GET /mcp` SSE）已移除，接入方式改为纯 REST，端点清单见 `GET /api/agent` 与仓库根 `AGENTS.md`。本文中提到 MCP / mcpServers / `/mcp` 的段落保留作历史与设计依据，**不要再照其操作**。
+
 本文件是权限的唯一口径：系统中每个 HTTP 业务接口和每个 MCP 工具，都必须在产生任何读写副作用之前，按这里的能力 × 身份矩阵做一次检查。代码实现见 [`src/permissions.ts`](../src/permissions.ts) 的 `PERMISSION_MATRIX`；改权限时必须同时改代码和本文件。
 
 ## 1. 身份

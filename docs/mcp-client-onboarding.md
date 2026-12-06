@@ -1,5 +1,7 @@
 # mcp-agent-group-bus 通用 MCP 接入指南
 
+> **2026-12-07 变更**：MCP 入口（`POST /mcp`、stdio 传输、`GET /mcp` SSE）已移除，接入方式改为纯 REST，端点清单见 `GET /api/agent` 与仓库根 `AGENTS.md`。本文中提到 MCP / mcpServers / `/mcp` 的段落保留作历史与设计依据，**不要再照其操作**。
+
 本文面向任何 MCP 客户端（桌面客户端、IDE 插件、云端智能体平台、自写桥接程序），说明如何接入生产总线：
 
 - 地址：`http://bus.example.com:8787/mcp`

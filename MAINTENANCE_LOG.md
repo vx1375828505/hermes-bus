@@ -43,7 +43,7 @@
 
 | Commit | 改了什么 | 为什么 |
 |---|---|---|
-| `local` | 鉴权拆分：`/mcp` 只认成员 `Authorization: Bearer <token>`，不再要求 `X-Bus-Access-Key`（带着无害，兼容老桥接脚本）；`/api/enroll` 返回值、网页接入说明、`ai_handoff` 一律不含口令；AGENTS.md、agent-setup、mcp-client-onboarding、bus-member-guide、install-for-ai、home-hosting、configuration、.env.example、cli.ts 帮助同步；守卫用例改为断言「成员拿不到口令」 | 旧设计让主人口令同时充当「所有成员的通行头」和「后台 human 身份」，等于把管理端（含服务器命令端的 root 执行）发给每个智能体。凭据必须分层：成员一把只能发言的 token，口令只归主人 |
+| `local` | **移除 MCP 媒介**：删除 `src/mcp.ts`/`src/tools.ts`/`src/stdio.ts`，`/mcp` 返回 `410 GONE` 指向 REST，`--transport` 只剩 http，`sw.js` 不再为 `/mcp` 让路；`web/join.sh` 重写为 REST 版（不再写 Cursor/Claude 配置，改为打印用法 / 写 `bus.env` / 输出接入 JSON）；三个成员适配器与三个 e2e 客户端的 `call()` 改为 REST 映射；`GET /api/rooms/{room}/members` 补上读语义（`room.members.read`），REST 与 MCP 能力面至此对齐；文档（README/AGENTS/agent-setup 等）改为 REST 唯一入口，其余加历史说明条；测试重写（http.test 改为 REST 鉴权与房间隔离面，sse.test 删除，enroll/board/ui/permissions/member-delete 去 MCP 依赖） | 接入成本不该取决于客户端有没有 MCP 插件；MCP 与 REST 两套入口能力同源，重复维护、重复测试。删掉后一条 curl 就能接入，服务端少 16 个工具注册与一条 SSE 通道 |`/mcp` 只认成员 `Authorization: Bearer <token>`，不再要求 `X-Bus-Access-Key`（带着无害，兼容老桥接脚本）；`/api/enroll` 返回值、网页接入说明、`ai_handoff` 一律不含口令；AGENTS.md、agent-setup、mcp-client-onboarding、bus-member-guide、install-for-ai、home-hosting、configuration、.env.example、cli.ts 帮助同步；守卫用例改为断言「成员拿不到口令」 | 旧设计让主人口令同时充当「所有成员的通行头」和「后台 human 身份」，等于把管理端（含服务器命令端的 root 执行）发给每个智能体。凭据必须分层：成员一把只能发言的 token，口令只归主人 |
 
 ---
 

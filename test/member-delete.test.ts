@@ -166,20 +166,12 @@ describe("delete member", () => {
     });
   });
 
-  it("rejects a deleted agent token on both /mcp and /api", async () => {
+  it("rejects a deleted agent token on the REST surface", async () => {
     seedRoom();
     expect((await deleteContact("agent-a")).status).toBe(200);
 
-    const mcp = await fetch(`${baseUrl}/mcp`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json, text/event-stream",
-        ...bearer(agentA.token),
-      },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
-    });
-    expect(mcp.status).toBe(401);
+    const gone = await fetch(`${baseUrl}/api/agent`, { headers: bearer(agentA.token) });
+    expect(gone.status).toBe(401);
 
     expect((await fetch(`${baseUrl}/api/rooms`, { headers: bearer(agentA.token) })).status).toBe(
       401,

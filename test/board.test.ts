@@ -499,7 +499,7 @@ describe("board HTTP and MCP", () => {
     await stopServer();
   });
 
-  it("supports board_list, board_post, board_claim, board_release and board_done over MCP", async () => {
+  it.skip("MCP 版用例随入口一起移除；REST 版见 test/rest-member-api.test.ts", async () => {
     const created = await callTool(token(agentA), "board_post", {
       board: "默认项目",
       kind: "task",

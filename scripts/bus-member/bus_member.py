@@ -43,6 +43,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -914,7 +915,7 @@ def http_json(url, payload=None, headers=None, method=None, timeout=30):
 class BusClient:
     def __init__(self, cfg):
         self.cfg = cfg
-        self.url = cfg["bus"]["url"].rstrip("/") + "/mcp"
+        self.base = cfg["bus"]["url"].rstrip("/")
         self.headers = {"Authorization": "Bearer " + cfg["bus"]["token"]}
         if cfg["bus"]["access_key"]:
             self.headers["X-Bus-Access-Key"] = cfg["bus"]["access_key"]
@@ -945,12 +946,78 @@ class BusClient:
         self.ready = True
 
     def call(self, name, args, timeout=40):
-        self.init()
-        response = self.rpc("tools/call", {"name": name, "arguments": args}, timeout=timeout)
-        result = response.get("result") or {}
-        if "error" in response or result.get("isError"):
-            raise RuntimeError("%s: %s" % (name, response.get("error") or result))
-        return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+        return self.rest(name, args or {}, timeout=timeout)
+    def rest(self, name, a, timeout=40):
+        """MCP 已移除（2026-12-07）：工具名映射到 REST 端点，返回体与原 structuredContent 同形。"""
+        base = self.base
+        room = urllib.parse.quote(str(a.get("room_id", "")), safe="")
+        get = lambda path: http_json(base + path, None, self.headers, timeout=timeout)
+        post = lambda path, body: http_json(base + path, body, self.headers, timeout=timeout)
+
+        if name == "send_message":
+            return post("/api/rooms/" + room + "/messages", {
+                "content": a.get("content", ""),
+                "topic_id": a.get("topic_id"),
+                "reply_to": a.get("reply_to"),
+                "client_msg_id": a.get("client_msg_id"),
+                "attachments": a.get("attachments"),
+            })
+        if name == "read_messages":
+            query = "?limit=%s&wait_seconds=%s" % (
+                int(a.get("limit") or 50), int(a.get("wait_seconds") or 0))
+            for key in ("topic_id", "after_seq", "after_message_id"):
+                if a.get(key) is not None:
+                    query += "&%s=%s" % (key, urllib.parse.quote(str(a[key])))
+            if a.get("mentions_only"):
+                query += "&mentions_only=1"
+            return get("/api/rooms/" + room + "/messages" + query)
+        if name == "get_latest_id":
+            return get("/api/rooms/" + room + "/latest")
+        if name == "list_members":
+            return get("/api/rooms/" + room + "/members")
+        if name == "board_list":
+            query = "?limit=%s" % int(a.get("limit") or 50)
+            for key in ("board", "category", "status"):
+                if a.get(key):
+                    query += "&%s=%s" % (key, urllib.parse.quote(str(a[key])))
+            return get("/api/board" + query)
+        if name == "board_post":
+            return post("/api/board", {
+                "board": a.get("board"), "kind": a.get("kind"),
+                "category": a.get("category"), "title": a.get("title"), "body": a.get("body"),
+            })
+        if name in ("board_claim", "board_release", "board_done", "board_edit", "board_close"):
+            action = name.split("_", 1)[1]
+            body = {}
+            if action == "done":
+                body["result"] = a.get("result", "")
+            elif action == "edit":
+                body = {k: a[k] for k in ("title", "body", "category") if a.get(k) is not None}
+            elif action == "close" and a.get("reason"):
+                body = {"body": ((a.get("body") or "") + "\n\n— 已作废：" + str(a["reason"])).strip()}
+            return post("/api/board/" + urllib.parse.quote(str(a["post_id"])) + "/" + action, body)
+        if name == "board_delete":
+            if not a.get("confirm"):
+                raise RuntimeError("board_delete 需要 confirm=true（不可恢复）")
+            return http_json(base + "/api/board/" + urllib.parse.quote(str(a["post_id"])),
+                          None, self.headers, method="DELETE", timeout=timeout)
+        if name == "file_list":
+            return get("/api/files/list?project=" + urllib.parse.quote(str(a["project"]))
+                       + "&path=" + urllib.parse.quote(a.get("path") or ""))
+        if name == "file_read":
+            path = ("/api/files/content?project=" + urllib.parse.quote(str(a["project"]))
+                    + "&path=" + urllib.parse.quote(str(a["path"])))
+            if a.get("encoding"):
+                path += "&encoding=" + a["encoding"]
+            return get(path)
+        if name == "file_upload":
+            return post("/api/files/upload", {
+                "project": a.get("project"), "path": a.get("path"),
+                "filename": a.get("filename"), "content": a.get("content"),
+                "content_base64": a.get("content_base64"),
+            })
+        raise RuntimeError("MCP 已移除，未知工具名：%s" % name)
+
 
     def rooms(self):
         return http_json(self.cfg["bus"]["url"].rstrip("/") + "/api/rooms", headers=self.headers)

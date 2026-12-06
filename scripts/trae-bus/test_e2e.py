@@ -17,6 +17,7 @@ import sys
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -60,11 +61,9 @@ def human_headers():
 
 class McpAgent:
     def __init__(self, base, token):
-        self.url = base + "/mcp"
-        self.headers = {
-            "Authorization": "Bearer " + token,
-            "X-Bus-Access-Key": ACCESS_KEY,
-        }
+        self.base = base
+        # 成员只需要自己的 token；后台口令不参与成员鉴权
+        self.headers = {"Authorization": "Bearer " + token}
         self.next_id = 1
         self.ready = False
 
@@ -78,26 +77,26 @@ class McpAgent:
         return request(self.url, payload, headers=self.headers)[1]
 
     def init(self):
-        if self.ready:
-            return
-        self.rpc(
-            "initialize",
-            {
-                "protocolVersion": "2025-03-26",
-                "capabilities": {},
-                "clientInfo": {"name": "trae-e2e", "version": "1.0"},
-            },
-        )
-        self.rpc("notifications/initialized", notify=True)
+        # REST 无需握手
         self.ready = True
 
     def call(self, name, args):
-        self.init()
-        response = self.rpc("tools/call", {"name": name, "arguments": args})
-        result = response.get("result") or {}
-        if "error" in response or result.get("isError"):
-            raise RuntimeError("%s failed: %s" % (name, response.get("error") or result))
-        return result.get("structuredContent") or json.loads(result["content"][0]["text"])
+        # MCP 已移除（2026-12-07）：这些用例只用到 send_message，直接打 REST。
+        if name != "send_message":
+            raise RuntimeError("MCP 已移除，测试客户端只映射了 send_message，收到 %s" % name)
+        a = args or {}
+        room = urllib.parse.quote(str(a.get("room_id", "")), safe="")
+        _status, body = request(
+            self.base + "/api/rooms/" + room + "/messages",
+            {
+                "content": a.get("content", ""),
+                "topic_id": a.get("topic_id"),
+                "reply_to": a.get("reply_to"),
+                "client_msg_id": a.get("client_msg_id"),
+            },
+            headers=self.headers,
+        )
+        return body
 
     def send(self, room, content):
         return self.call("send_message", {"room_id": room, "content": content})
