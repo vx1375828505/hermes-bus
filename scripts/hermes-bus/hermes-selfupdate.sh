@@ -92,6 +92,16 @@ if [ ! -f "$DST" ] || [ -L "$DST" ]; then
     exit 1
 fi
 
+# 只读体检脚本：Hermes 问「什么情况」时跑这一条，无需 sudo 密码、不发凭据。
+STATUS_SRC="$(dirname "$SRC")/hermes-status.sh"
+STATUS_DST=/usr/local/sbin/hermes-status
+if [ -f "$STATUS_SRC" ]; then
+    install -o root -g root -m 0755 "$STATUS_SRC" "$STATUS_DST"
+    echo "installed: $STATUS_DST ($(stat -c '%U:%G %a' "$STATUS_DST"))"
+else
+    echo "WARN: 未找到 $STATUS_SRC，跳过只读体检脚本" >&2
+fi
+
 # 同步常驻接收器单元（receive 模式，无 timer）。旧版本是 serve 长轮询，
 # 单元文件内容变了必须一起刷新，否则升级后仍按旧 ExecStart 启动。
 AGENT_UNIT_SRC="$(dirname "$SRC")/hermes-bus-agent.service"
