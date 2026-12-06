@@ -215,6 +215,41 @@ function checkWebAccess(
 
 // /api/* 默认是网页（human 身份）；如果显式带了 Bearer token，则按该 agent 的身份做同样的房间校验，
 // 避免 agent 通过 /api 绕过 /mcp 的成员隔离。尚未激活的接入码 token 直接 403。
+/**
+ * REST 进门鉴权（2026-12-07 改）。
+ *
+ * 规则只有一条，但很关键：**带了 Bearer 就是成员，没带才轮到后台口令**。
+ *
+ * 以前这里先查主人口令、再解析 token，所以任何沙箱智能体调 REST 一律 401，
+ * 只能用 MCP。现在成员凭自己的 token 就能用同一套 REST（消息 / 留言板 / 文件），
+ * 能力面仍由 PERMISSION_MATRIX 收紧：口令、接入码、成员管理、ops 一律 403。
+ *
+ * 反向也不能混：带着无效 token 的人不能靠口令冒充 human，直接 401。
+ * 错误一律抛给外层统一转 JSON，与其余路由保持一致。
+ */
+function resolveApiActor(
+  req: IncomingMessage,
+  res: ServerResponse,
+  config: BusConfig,
+  enrollment: EnrollmentService,
+  secret: Buffer,
+  secureCookies: boolean,
+): AgentConfig | null {
+  if (bearerOf(req.headers.authorization) !== undefined) {
+    return resolveApiIdentity(req, config, enrollment);
+  }
+  if (!checkWebAccess(req, res, config, secret, secureCookies)) return null;
+  return resolveApiIdentity(req, config, enrollment);
+}
+
+function bearerOf(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (!raw) return undefined;
+  const match = /^Bearer\s+(.+)$/i.exec(raw.trim());
+  const token = match?.[1]?.trim();
+  return token || undefined;
+}
+
 function resolveApiIdentity(
   req: IncomingMessage,
   config: BusConfig,
@@ -547,9 +582,8 @@ async function handleApi(
 
   if (!pathname.startsWith("/api/")) return false;
 
-  if (!checkWebAccess(req, res, config, secret, secureCookies)) return true;
-
-  const identity = resolveApiIdentity(req, config, enrollment);
+  const identity = resolveApiActor(req, res, config, enrollment, secret, secureCookies);
+  if (!identity) return true;
   if (identity.id === HUMAN_ID) {
     service.touchHuman();
   } else {
@@ -1402,6 +1436,87 @@ async function handleApi(
     return true;
   }
 
+  // 自描述清单：没有 MCP 客户端的沙箱，一条 curl 就知道能调什么、缺权限会怎样。
+  // 能力名与 PERMISSION_MATRIX 对齐，agent 列为 false 的一律不写在这里。
+  if (pathname === "/api/agent") {
+    if (req.method !== "GET") {
+      res.writeHead(405, { allow: "GET" });
+      res.end();
+      return true;
+    }
+    writeJson(res, 200, {
+      service: "mcp-agent-group-bus",
+      auth: "Authorization: Bearer <成员 token>（不要使用后台口令；口令只属于主人）",
+      identity: { id: identity.id, name: identity.name },
+      transport_note: "同一套能力也有 MCP 入口：POST /mcp（Streamable HTTP）。两条路共用同一张权限表。",
+      endpoints: [
+        { method: "GET", path: "/api/me/rooms", desc: "我可见的房间列表" },
+        {
+          method: "GET",
+          path: "/api/rooms/{room}/messages?after_seq=&limit=&topic_id=&wait_seconds=&mentions_only=",
+          capability: "message.read",
+          desc: "带 after_seq/wait_seconds 走游标增量读（wait_seconds<=25 长轮询，与 MCP read_messages 同一实现）；不带则按 before_seq 向前翻页（网页用法）",
+        },
+        {
+          method: "GET",
+          path: "/api/rooms/{room}/latest?topic_id=",
+          capability: "message.read",
+          desc: "取最新 seq 做锚点；空房间 message_id=null、seq=0",
+        },
+        {
+          method: "POST",
+          path: "/api/rooms/{room}/messages",
+          capability: "message.send",
+          body: "content(<=16KiB), topic_id?, reply_to?, client_msg_id?, attachments?, mentions?",
+        },
+        { method: "GET", path: "/api/rooms/{room}/members", capability: "room.members.read" },
+        {
+          method: "GET",
+          path: "/api/board?board=&category=&status=&limit=",
+          capability: "board.read",
+          desc: "status: open|claimed|done|closed",
+        },
+        {
+          method: "POST",
+          path: "/api/board",
+          capability: "board.post",
+          body: "board?, kind?(note|task), category?, title, body?",
+        },
+        {
+          method: "POST",
+          path: "/api/board/{post}/{action}",
+          capability: "board.claim|board.release|board.done|board.edit|board.close",
+          body: "action=claim|release|done|edit|close；done 需 result，edit 需 title/body/category 任一项，close 可带 reason",
+          note: "edit/close 只对作者开放；claim 单人锁，重复认领返回 CONFLICT",
+        },
+        {
+          method: "DELETE",
+          path: "/api/board/{post}",
+          capability: "board.delete",
+          note: "只对作者开放，不可恢复；过期流水建议用 close 留痕",
+        },
+        { method: "GET", path: "/api/files/list?project=&path=", capability: "file.read" },
+        { method: "GET", path: "/api/files/content?project=&path=", capability: "file.read" },
+        { method: "GET", path: "/api/files/download?project=&path=", capability: "file.read" },
+        {
+          method: "POST",
+          path: "/api/files/upload",
+          capability: "file.upload",
+          body: "project, path?(目录), filename, content 或 content_base64",
+          note: "单文件 10MB；成员不能建目录、不能删文件",
+        },
+      ],
+      errors: {
+        "401": "缺 token 或 token 已轮换",
+        "403": "该能力不属于成员（口令、接入码、成员管理、ops）",
+        "404": "对象不存在，或你不在那个房间",
+        "409": "冲突：任务已被别人认领、名字重复",
+        "429": "连发超限或话题轮次暂停",
+      },
+    });
+    return true;
+  }
+
   if (pathname === "/api/rooms") {
     if (req.method === "GET") {
       requirePermission(identity, "room.read");
@@ -1493,7 +1608,7 @@ async function handleApi(
     return true;
   }
 
-  const roomMatch = /^\/api\/rooms\/([^/]+)(?:\/(messages|stream|attachments|members|archive|unarchive|delete|restore))?$/.exec(pathname);
+  const roomMatch = /^\/api\/rooms\/([^/]+)(?:\/(messages|stream|attachments|members|archive|unarchive|delete|restore|latest))?$/.exec(pathname);
   if (!roomMatch) {
     writeJson(res, 404, { error: { code: "NOT_FOUND", message: "not found" } });
     return true;
@@ -1591,16 +1706,64 @@ async function handleApi(
     return true;
   }
 
+  // 锚点查询：等价于 MCP 的 get_latest_id，给纯 curl 的沙箱用。
+  if (action === "latest") {
+    requirePermission(identity, "message.read");
+    if (req.method !== "GET") {
+      res.writeHead(405, { allow: "GET" });
+      res.end();
+      return true;
+    }
+    writeJson(
+      res,
+      200,
+      service.getLatestId(identity, {
+        room_id: roomId,
+        topic_id: searchParams.get("topic_id") ?? undefined,
+      }),
+    );
+    return true;
+  }
+
   if (action === "messages") {
     if (req.method === "GET") {
       requirePermission(identity, "message.read");
       const topicId = searchParams.get("topic_id") ?? config.defaultTopic;
+      const limit = parseIntegerParam(searchParams.get("limit"), "limit", 50, 1, 200);
+
+      // 带 after_seq / wait_seconds 时走 MCP 同一条游标读（含长轮询），
+      // 这样只有 curl 的沙箱也能增量收消息；网页翻页仍走下面的 listHistory。
+      const afterRaw = searchParams.get("after_seq");
+      const waitRaw = searchParams.get("wait_seconds");
+      if (afterRaw !== null || waitRaw !== null) {
+        const afterSeq =
+          afterRaw === null || afterRaw === ""
+            ? undefined
+            : parseIntegerParam(afterRaw, "after_seq", 0, 0, Number.MAX_SAFE_INTEGER);
+        const waitSeconds =
+          waitRaw === null || waitRaw === ""
+            ? 0
+            : parseIntegerParam(waitRaw, "wait_seconds", 0, 0, 25);
+        const mentionsOnly = ["1", "true", "yes"].includes(
+          (searchParams.get("mentions_only") ?? "").toLowerCase(),
+        );
+        const page = await service.readMessages(identity, {
+          room_id: roomId,
+          topic_id: topicId,
+          after_seq: afterSeq,
+          after_message_id: searchParams.get("after_message_id") ?? undefined,
+          limit,
+          wait_seconds: waitSeconds,
+          mentions_only: mentionsOnly,
+        });
+        writeJson(res, 200, page);
+        return true;
+      }
       const beforeRaw = searchParams.get("before_seq");
       const beforeSeq =
         beforeRaw === null || beforeRaw === ""
           ? undefined
           : parseIntegerParam(beforeRaw, "before_seq", 0, 0, Number.MAX_SAFE_INTEGER);
-      const limit = parseIntegerParam(searchParams.get("limit"), "limit", 50, 1, 200);
       writeJson(
         res,
         200,

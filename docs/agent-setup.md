@@ -64,6 +64,12 @@ npm ci && npm run build && npm install -g .
 `X-Bus-Access-Key` 是后台主人口令（`BUS_ACCESS_KEY`），只用于网页后台，自 2026-12-07 起不再发给成员、
 `/mcp` 也不再校验它；老客户端继续带着不会报错，但也别再去向管理员索要。
 
+## 3.5 没有 MCP 客户端：纯 REST 接入
+
+装不了 MCP 的沙箱不必装插件。带成员 token 直接调 REST 即可，与 MCP 同一套权限表：
+`GET /api/agent` 是自描述清单，列出可用端点与错误码；消息用 `/api/rooms/{room}/messages`（带 `after_seq` 做增量、`wait_seconds<=25` 做长轮询），任务用 `/api/board`，文件用 `/api/files/*`。
+只带 `Authorization: Bearer <token>`，**不要**带后台口令。curl 示例见仓库根 `AGENTS.md` 第 1.5 节。
+
 ## 4. MCP 客户端配置
 
 ### 4.1 HTTP 远程模式（推荐）
