@@ -216,7 +216,8 @@ describe("HTTP auth modes", () => {
     const payload = (await response.json()) as {
       result: { tools: Array<{ name: string }> };
     };
-    expect(payload.result.tools).toHaveLength(12);
+    // 12 个基础工具 + board_edit / board_close / board_delete（作者可自己收拾帖子）
+    expect(payload.result.tools).toHaveLength(15);
   });
 
   it("password mode still requires a token", async () => {
@@ -257,7 +258,10 @@ describe("HTTP transport MCP", () => {
     };
     expect(listPayload.result.tools.map((tool) => tool.name).sort()).toEqual([
       "board_claim",
+      "board_close",
+      "board_delete",
       "board_done",
+      "board_edit",
       "board_list",
       "board_post",
       "board_release",

@@ -445,6 +445,16 @@ export type CreateBoardPostInput = {
   body?: string;
 };
 
+/**
+ * 编辑自己帖子的入参。kind / status / claimed_by / result 一律不可改：
+ * 认领与结项各有自己的时序和所有权，编辑口不能绕过它们。
+ */
+export type EditBoardPostInput = {
+  title?: string;
+  body?: string;
+  category?: string;
+};
+
 export type CreateBoardInput = {
   name: string;
   description?: string;

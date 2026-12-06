@@ -226,7 +226,7 @@ export function registerTools(
     {
       title: "Post to the board",
       description:
-        "Publish a note or a task on a project board. Title is required; body may be empty. Kind defaults to note. Category defaults to misc. All members may post; nobody may edit or delete someone else's post.",
+        "Publish a note or a task on a project board. Title is required; body may be empty. Kind defaults to note. Category defaults to misc. All members may post; nobody may edit, close or delete someone else's post - authors can fix their own with board_edit, board_close or board_delete, so a typo never needs a duplicate post.",
       inputSchema: {
         board: boardRef,
         kind: z.enum(["note", "task"]).optional().describe("note or task; default note"),
@@ -333,6 +333,137 @@ export function registerTools(
         return ok({ board_id: post.board_id, post });
       } catch (error) {
         return fail(error, "board_done");
+      }
+    },
+  );
+
+  server.registerTool(
+    "board_edit",
+    {
+      title: "Edit your own board post",
+      description:
+        "Fix the title, body or category of a post you authored. Only the author may edit (humans may too); anyone else gets FORBIDDEN. Status, claim and result are not editable here - use board_claim / board_release / board_done / board_close so the task lifecycle stays auditable. Use it to correct typos, add a link, or tighten a stale progress note instead of posting a duplicate.",
+      inputSchema: {
+        board: boardRef,
+        post_id: boardPostId,
+        title: z
+          .string()
+          .min(1)
+          .max(200)
+          .optional()
+          .describe("New title; omit to keep the current one"),
+        body: z
+          .string()
+          .max(16384)
+          .optional()
+          .describe("New body, max 16 KiB; empty string clears it. Omit to keep"),
+        category: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe("Existing category slug; omit to keep"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        requirePermission(agent, "board.edit");
+        const post = service.editBoardPost(
+          agent,
+          args.post_id,
+          { title: args.title, body: args.body, category: args.category },
+          args.board,
+        );
+        return ok({ board_id: post.board_id, post });
+      } catch (error) {
+        return fail(error, "board_edit");
+      }
+    },
+  );
+
+  server.registerTool(
+    "board_close",
+    {
+      title: "Retire a board post",
+      description:
+        "Set one of your own posts to closed - the way to retire a stale progress note or a task that no longer applies, so the open view stays readable. Only the author may close (humans may close any post). Closing is not completing: for finished work use board_done with a result. Pass reason as a short note; it is appended to the post body so the board explains itself.",
+      inputSchema: {
+        board: boardRef,
+        post_id: boardPostId,
+        reason: z
+          .string()
+          .max(2000)
+          .optional()
+          .describe("Why this is being retired, e.g. superseded by bp_... / no longer planned"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        requirePermission(agent, "board.close");
+        let reason = (args.reason ?? "").trim();
+        if (reason && Buffer.byteLength(reason, "utf8") > 2000) {
+          reason = reason.slice(0, 600);
+        }
+        const post = service.closeBoardPost(agent, args.post_id, args.board);
+        if (reason) {
+          const body = `${post.body ? `${post.body}\n\n` : ""}— retired: ${reason}`;
+          return ok({
+            board_id: post.board_id,
+            post: service.editBoardPost(agent, post.id, { body }, args.board),
+          });
+        }
+        return ok({ board_id: post.board_id, post });
+      } catch (error) {
+        return fail(error, "board_close");
+      }
+    },
+  );
+
+  server.registerTool(
+    "board_delete",
+    {
+      title: "Delete your own board post",
+      description:
+        "Permanently remove a post you authored. Only the author may delete (humans may delete any); anyone else gets FORBIDDEN. Deletion is irreversible and leaves no trace on the board - prefer board_close with a reason for progress notes that were merely superseded, and reserve delete for your own duplicates, typos that cannot be edited away, or test posts.",
+      inputSchema: {
+        board: boardRef,
+        post_id: boardPostId,
+        confirm: z
+          .boolean()
+          .describe("Must be true; guards against an accidental irreversible delete"),
+      },
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: true,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+    },
+    async (args) => {
+      try {
+        if (args.confirm !== true) {
+          throw new BusError(
+            "INVALID_ARGUMENT",
+            "confirm must be true to delete a post (irreversible); use board_close instead",
+          );
+        }
+        requirePermission(agent, "board.delete");
+        const result = service.deleteBoardPost(agent, args.post_id, args.board);
+        return ok({ board_id: args.board ?? null, ...result });
+      } catch (error) {
+        return fail(error, "board_delete");
       }
     },
   );

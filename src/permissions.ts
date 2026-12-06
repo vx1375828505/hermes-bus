@@ -35,6 +35,7 @@ export type Capability =
   // 留言板 / 项目
   | "board.read"
   | "board.post"
+  | "board.edit"
   | "board.claim"
   | "board.release"
   | "board.done"
@@ -84,11 +85,15 @@ export const PERMISSION_MATRIX: Record<Capability, PermissionRow> = {
 
   "board.read": { human: true, agent: true, pending: false },
   "board.post": { human: true, agent: true, pending: false },
+  // 智能体现在可以自己收拾自己的帖子：改标题/正文/分类、作废、删除。
+  // 这里只放开“能力”，**归属仍由 service 层强制**（editBoardPost / closeBoardPost /
+  // deleteBoardPost 里的 assertPostOwner）：非作者一律 403，谁也不能动别人的帖子。
+  "board.edit": { human: true, agent: true, pending: false },
   "board.claim": { human: true, agent: true, pending: false },
   "board.release": { human: true, agent: true, pending: false },
   "board.done": { human: true, agent: true, pending: false },
-  "board.close": { human: true, agent: false, pending: false },
-  "board.delete": { human: true, agent: false, pending: false },
+  "board.close": { human: true, agent: true, pending: false },
+  "board.delete": { human: true, agent: true, pending: false },
   "project.create": { human: true, agent: false, pending: false },
   "project.manage": { human: true, agent: false, pending: false },
   "project.delete": { human: true, agent: false, pending: false },

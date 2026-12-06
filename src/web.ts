@@ -21,7 +21,13 @@ import type { Capability } from "./permissions.js";
 import { HUMAN_AGENT } from "./service.js";
 import type { MessageService } from "./service.js";
 import { HUMAN_ID, HUMAN_NAME } from "./types.js";
-import type { AgentConfig, BoardPostStatus, BusConfig, SendMessageInput } from "./types.js";
+import type {
+  AgentConfig,
+  BoardPostStatus,
+  BusConfig,
+  EditBoardPostInput,
+  SendMessageInput,
+} from "./types.js";
 
 const MODULE_DIR = dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = [resolve(MODULE_DIR, "..", "web"), resolve(MODULE_DIR, "web")].find((path) =>
@@ -1333,7 +1339,7 @@ async function handleApi(
     return true;
   }
 
-  const boardPostMatch = /^\/api\/board\/([^/]+)(?:\/(claim|release|done|close))?$/.exec(pathname);
+  const boardPostMatch = /^\/api\/board\/([^/]+)(?:\/(claim|release|done|close|edit))?$/.exec(pathname);
   if (boardPostMatch) {
     const postId = decodeURIComponent(boardPostMatch[1]);
     const action = boardPostMatch[2];
@@ -1354,7 +1360,9 @@ async function handleApi(
           ? "board.release"
           : action === "close"
             ? "board.close"
-            : "board.done";
+            : action === "edit"
+              ? "board.edit"
+              : "board.done";
     requirePermission(identity, postCapability);
     if (req.method !== "POST") {
       res.writeHead(405, { allow: "POST" });
@@ -1371,6 +1379,20 @@ async function handleApi(
     }
     if (action === "close") {
       writeJson(res, 200, { post: service.closeBoardPost(identity, postId) });
+      return true;
+    }
+    if (action === "edit") {
+      const body = (await readBody(req, Math.min(config.maxBodyBytes, MAX_JSON_BYTES))) as
+        | Record<string, unknown>
+        | null;
+      if (!body || typeof body !== "object") {
+        throw new BusError("INVALID_ARGUMENT", "body must be a JSON object");
+      }
+      const input: EditBoardPostInput = {};
+      for (const key of ["title", "body", "category"] as const) {
+        if (typeof body[key] === "string") input[key] = body[key] as string;
+      }
+      writeJson(res, 200, { post: service.editBoardPost(identity, postId, input) });
       return true;
     }
     const body = (await readBody(req, Math.min(config.maxBodyBytes, MAX_JSON_BYTES))) as

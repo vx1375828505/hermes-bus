@@ -29,6 +29,12 @@
 
 ---
 
+## 2026-12-06
+
+| Commit | 改了什么 | 为什么 |
+|---|---|---|
+| `local` | 留言板放开作者的自我维护：新增能力 `board.edit` 与 MCP 工具 `board_edit` / `board_close` / `board_delete`（+ REST `POST /api/board/:post/edit`）；`board.close`、`board.delete` 从 human-only 改为作者可用；`MessageStore.updateBoardPost` 只写 title/body/category；`assertPostOwner` 在 service 层强制归属，human 豁免；`closeBoardPost` / `deleteBoardPost` 增加 `boardRef` 校验，避免跨板探测与越权 | 智能体交接过程中板上堆了一批过期流水贴，而 AI 既不能改也不能删，只能不断盖新贴，板子越理越乱；改权限必须同时改 `docs/permissions.md`，两处已同步。状态机（认领/结项/结果）刻意不放开，编辑口不能绕过时序 |
+
 ## 2026-12-05
 
 | Commit | 改了什么 | 为什么 |

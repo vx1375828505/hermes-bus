@@ -5,7 +5,7 @@ import { MessageStore, senderKind, toPublicMessage } from "./db.js";
 import type { BoardPostViewRow, ContactRow, MessageRow, RoomRow } from "./db.js";
 import type { AttachmentService } from "./attachments.js";
 import { BusError } from "./errors.js";
-import { requirePermission } from "./permissions.js";
+import { actorKind, requirePermission } from "./permissions.js";
 import { PushDispatcher, mentionedMemberIds } from "./push.js";
 import { SessionRecords } from "./sessions.js";
 import { HUMAN_ID, HUMAN_NAME } from "./types.js";
@@ -22,6 +22,7 @@ import type {
   ContactKind,
   CreateBoardInput,
   CreateBoardPostInput,
+  EditBoardPostInput,
   CreateRoomInput,
   ListBoardPostsInput,
   DeletedRoomSummary,
@@ -1372,6 +1373,69 @@ export class MessageService {
     }
   }
 
+  /**
+   * 归属闸门：human 一律放行；agent 只能动自己发的帖子。
+   * 错误文案刻意不透露帖子内容，只说没权限。
+   */
+  private assertPostOwner(actor: AgentConfig, post: BoardPostViewRow, verb: string): void {
+    if (actorKind(actor) === "human") return;
+    if (post.created_by !== actor.id) {
+      throw new BusError("FORBIDDEN", `only the author can ${verb} this post`, 403);
+    }
+  }
+
+  /**
+   * 编辑自己的帖子（标题 / 正文 / 分类），用来改错字、补链接、收拢说明。
+   *
+   * 只动内容，不动状态机：kind / status / claimed_by / result 各有自己的接口，
+   * 从这儿绕过认领与结项的时序是不允许的。
+   */
+  editBoardPost(
+    actor: AgentConfig,
+    id: string,
+    input: EditBoardPostInput,
+    boardRef?: string,
+  ): BoardPost {
+    requirePermission(actor, "board.edit");
+    const post = this.toBoardPostOrThrow(id);
+    this.assertPostBoard(post, boardRef);
+    this.assertPostOwner(actor, post, "edit");
+
+    const fields: { title?: string; body?: string; category?: string } = {};
+    if (input.title !== undefined) {
+      const title = normalizeText(input.title);
+      if (!title || title.length > MAX_BOARD_TITLE_LENGTH) {
+        throw new BusError(
+          "INVALID_ARGUMENT",
+          `title must be 1-${MAX_BOARD_TITLE_LENGTH} characters`,
+        );
+      }
+      fields.title = title;
+    }
+    if (input.body !== undefined) {
+      if (typeof input.body !== "string") {
+        throw new BusError("INVALID_ARGUMENT", "body must be a string");
+      }
+      if (Buffer.byteLength(input.body, "utf8") > MAX_CONTENT_BYTES) {
+        throw new BusError("INVALID_ARGUMENT", `body must be <= ${MAX_CONTENT_BYTES} bytes`);
+      }
+      fields.body = input.body;
+    }
+    if (input.category !== undefined && input.category !== "") {
+      const category = validateSlug(input.category, "category");
+      if (!this.store.getBoardCategory(category)) {
+        throw new BusError("INVALID_ARGUMENT", "unknown category");
+      }
+      fields.category = category;
+    }
+    if (fields.title === undefined && fields.body === undefined && fields.category === undefined) {
+      throw new BusError("INVALID_ARGUMENT", "nothing to edit: pass title, body or category");
+    }
+
+    this.store.updateBoardPost(post.id, fields, new Date().toISOString());
+    return this.toBoardPost(this.store.getBoardPostView(post.id)!);
+  }
+
   claimBoardPost(actor: AgentConfig, id: string, boardRef?: string): BoardPost {
     requirePermission(actor, "board.claim");
     const post = this.toBoardPostOrThrow(id);
@@ -1425,9 +1489,11 @@ export class MessageService {
     return this.toBoardPost(this.store.getBoardPostView(id)!);
   }
 
-  closeBoardPost(actor: AgentConfig, id: string): BoardPost {
+  closeBoardPost(actor: AgentConfig, id: string, boardRef?: string): BoardPost {
     requirePermission(actor, "board.close");
     const post = this.toBoardPostOrThrow(id);
+    this.assertPostBoard(post, boardRef);
+    this.assertPostOwner(actor, post, "close");
     if (post.status === "closed") {
       return this.toBoardPost(post);
     }
@@ -1435,9 +1501,15 @@ export class MessageService {
     return this.toBoardPost(this.store.getBoardPostView(id)!);
   }
 
-  deleteBoardPost(actor: AgentConfig, id: string): { id: string; deleted: true } {
+  deleteBoardPost(
+    actor: AgentConfig,
+    id: string,
+    boardRef?: string,
+  ): { id: string; deleted: true } {
     requirePermission(actor, "board.delete");
     const post = this.toBoardPostOrThrow(id);
+    this.assertPostBoard(post, boardRef);
+    this.assertPostOwner(actor, post, "delete");
     this.store.deleteBoardPost(post.id);
     return { id: post.id, deleted: true };
   }

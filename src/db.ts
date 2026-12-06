@@ -1354,6 +1354,38 @@ export class MessageStore {
     );
   }
 
+  updateBoardPost(
+    id: string,
+    fields: { title?: string; body?: string; category?: string },
+    now: string,
+  ): boolean {
+    const sets: string[] = [];
+    const values: string[] = [];
+    if (fields.title !== undefined) {
+      sets.push("title = ?");
+      values.push(fields.title);
+    }
+    if (fields.body !== undefined) {
+      sets.push("body = ?");
+      values.push(fields.body);
+    }
+    if (fields.category !== undefined) {
+      sets.push("category = ?");
+      values.push(fields.category);
+    }
+    if (sets.length === 0) {
+      // 没有字段要改时不写库，但“帖子在不在”仍然要如实回答。
+      return this.db.prepare("SELECT 1 FROM board_posts WHERE id = ?").get(id) !== undefined;
+    }
+    sets.push("updated_at = ?");
+    values.push(now, id);
+    return (
+      this.db
+        .prepare(`UPDATE board_posts SET ${sets.join(", ")} WHERE id = ?`)
+        .run(...values).changes > 0
+    );
+  }
+
   closeBoardPost(id: string, now: string): boolean {
     return (
       this.db

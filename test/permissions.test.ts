@@ -24,7 +24,10 @@ const agentB: AgentConfig = {
 
 const AGENT_ALLOWED: Capability[] = [
   "board.claim",
+  "board.close",
+  "board.delete",
   "board.done",
+  "board.edit",
   "board.post",
   "board.read",
   "board.release",

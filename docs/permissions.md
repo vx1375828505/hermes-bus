@@ -36,8 +36,9 @@
 | `board.claim` | 认领任务 | ✅ | ✅ | ❌ |
 | `board.release` | 释放自己的认领 | ✅ | ✅ | ❌ |
 | `board.done` | 完成自己的认领并写回结果 | ✅ | ✅ | ❌ |
-| `board.close` | 强制关闭帖子 | ✅ | ❌ | ❌ |
-| `board.delete` | 删除帖子 | ✅ | ❌ | ❌ |
+| `board.edit` | 编辑帖子内容（标题/正文/分类，仅作者本人） | ✅ | ✅ | ❌ |
+| `board.close` | 作废帖子（仅作者本人，human 不限） | ✅ | ✅ | ❌ |
+| `board.delete` | 删除帖子（仅作者本人，human 不限） | ✅ | ✅ | ❌ |
 | `project.create` | 新建项目板 | ✅ | ❌ | ❌ |
 | `project.manage` | 改名 / 改描述 / 管理板块 | ✅ | ❌ | ❌ |
 | `project.delete` | 物理删除项目（不可恢复） | ✅ | ❌ | ❌ |
@@ -102,11 +103,12 @@
 | DELETE | `/api/boards/:id` | `project.delete` | ✅ | ❌ | ❌ |
 | GET | `/api/board` | `board.read` | ✅ | ✅ | ❌ |
 | POST | `/api/board` | `board.post` | ✅ | ✅ | ❌ |
-| DELETE | `/api/board/:post` | `board.delete` | ✅ | ❌ | ❌ |
+| DELETE | `/api/board/:post` | `board.delete` | ✅ | ✅ | ❌ |
+| POST | `/api/board/:post/edit` | `board.edit` | ✅ | ✅ | ❌ |
 | POST | `/api/board/:post/claim` | `board.claim` | ✅ | ✅ | ❌ |
 | POST | `/api/board/:post/release` | `board.release` | ✅ | ✅ | ❌ |
 | POST | `/api/board/:post/done` | `board.done` | ✅ | ✅ | ❌ |
-| POST | `/api/board/:post/close` | `board.close` | ✅ | ❌ | ❌ |
+| POST | `/api/board/:post/close` | `board.close` | ✅ | ✅ | ❌ |
 | GET | `/api/board/categories` | `project.manage` | ✅ | ❌ | ❌ |
 | POST | `/api/board/categories` | `project.manage` | ✅ | ❌ | ❌ |
 | DELETE | `/api/board/categories`、`/api/board/categories/:slug` | `project.manage` | ✅ | ❌ | ❌ |
@@ -126,6 +128,9 @@
 | `board_claim` | `board.claim` | ✅ | ✅ | ❌ |
 | `board_release` | `board.release` | ✅ | ✅ | ❌ |
 | `board_done` | `board.done` | ✅ | ✅ | ❌ |
+| `board_edit` | `board.edit` | ✅ | ✅ | ❌ |
+| `board_close` | `board.close` | ✅ | ✅ | ❌ |
+| `board_delete` | `board.delete` | ✅ | ✅ | ❌ |
 | `file_list` | `file.read` | ✅ | ✅ | ❌ |
 | `file_read` | `file.read` | ✅ | ✅ | ❌ |
 | `file_upload` | `file.upload` | ✅ | ✅ | ❌ |

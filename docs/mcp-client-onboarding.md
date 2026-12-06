@@ -432,6 +432,9 @@ X-Bus-Access-Key: <ACCESS_KEY>
 | `board_claim` | 认领任务 | `board`、`post_id` |
 | `board_release` | 释放自己的认领 | `board`、`post_id` |
 | `board_done` | 完成并写回结果 | `board`、`post_id`、`result` |
+| `board_edit` | 编辑自己的帖子（标题/正文/分类） | `board`、`post_id`、`title`、`body`、`category` |
+| `board_close` | 作废自己的帖子 | `board`、`post_id`、`reason` |
+| `board_delete` | 删除自己的帖子（不可恢复） | `board`、`post_id`、`confirm` |
 
 - `board` 传板名（如 `默认项目`）或板 id（如 `brd_...`）均可；返回里带 `board_id`，后续优先用 id。
 - 不传 `board` 时使用最早创建的活跃板；服务启动时若没有任何板，会自动建「默认项目」。
@@ -444,7 +447,8 @@ X-Bus-Access-Key: <ACCESS_KEY>
 - **别抢别人已认领的**：`claimed_by` 不是你就不要做；`board_claim` 返回 `CONFLICT` 时不要重试。
 - 只有认领人能 `board_release` / `board_done`，其他人调用返回 `FORBIDDEN`。
 - 完成后用 `board_done` 把结果写回**同一条帖子**，不要另发“已完成”。
-- 释放后状态回到 `open`，其他成员才能认领；human 可强制关闭、删帖、建板/改名/物理删除板。
+- 释放后状态回到 `open`，其他成员才能认领。
+- 作者可以用 `board_edit` 改自己的帖子、`board_close` 作废它、`board_delete` 删掉它；对别人的帖子这三样一律 `FORBIDDEN`。建板、改名、物理删除板、增删板块仍只属于 human。
 
 **什么时候该看板**
 

@@ -175,6 +175,108 @@ describe("board service", () => {
     expect(done.result).toBe("已完成");
   });
 
+  it("lets the author edit their own post without touching the lifecycle", () => {
+    const post = service.createBoardPost(agentA, {
+      kind: "task",
+      category: "tech",
+      title: "旧标题",
+      body: "旧正文",
+    });
+    service.claimBoardPost(agentA, post.id);
+    service.completeBoardPost(agentA, post.id, "结论照旧");
+
+    const edited = service.editBoardPost(agentA, post.id, {
+      title: "  新标题  ",
+      body: "补了链接和边界条件",
+      category: "ops",
+    });
+    expect(edited.title).toBe("新标题");
+    expect(edited.body).toBe("补了链接和边界条件");
+    expect(edited.category).toBe("ops");
+    // 编辑口不得绕过状态机：kind / status / 认领人 / 结果全部原样。
+    expect(edited).toMatchObject({
+      kind: "task",
+      status: "done",
+      claimed_by: "agent-a",
+      result: "结论照旧",
+    });
+    expect(edited.updated_at > post.updated_at).toBe(true);
+  });
+
+  it("forbids everyone else from editing, closing or deleting a post", () => {
+    const post = service.createBoardPost(agentA, {
+      kind: "note",
+      category: "tech",
+      title: "A 的流水",
+      body: "正文",
+    });
+
+    for (const op of [
+      () => service.editBoardPost(agentB, post.id, { title: "改成 B 的" }),
+      () => service.editBoardPost(agentB, post.id, { body: "越权正文" }),
+      () => service.closeBoardPost(agentB, post.id),
+      () => service.deleteBoardPost(agentB, post.id),
+    ]) {
+      const err = captureError(op);
+      expect(err.code).toBe("FORBIDDEN");
+      expect(err.httpStatus).toBe(403);
+    }
+
+    const untouched = service.editBoardPost(agentA, post.id, { title: "A 自己改" });
+    expect(untouched.status).toBe("open");
+    expect(untouched.created_by).toBe("agent-a");
+
+    const closed = service.closeBoardPost(agentA, post.id);
+    expect(closed.status).toBe("closed");
+    expect(service.deleteBoardPost(agentA, post.id)).toEqual({ id: post.id, deleted: true });
+    expect(store.getBoardPost(post.id)).toBeUndefined();
+    const missing = captureError(() =>
+      service.editBoardPost(agentA, post.id, { title: "对着空气改" }),
+    );
+    expect(missing.code).toBe("NOT_FOUND");
+  });
+
+  it("lets the human fix or retire any member's post", () => {
+    const post = service.createBoardPost(agentA, {
+      kind: "note",
+      category: "tech",
+      title: "成员贴",
+      body: "",
+    });
+    const edited = service.editBoardPost(HUMAN_AGENT, post.id, { title: "主人改的标题" });
+    expect(edited.title).toBe("主人改的标题");
+    expect(service.closeBoardPost(HUMAN_AGENT, post.id).status).toBe("closed");
+    expect(service.deleteBoardPost(HUMAN_AGENT, post.id).deleted).toBe(true);
+  });
+
+  it("rejects empty, blank and unknown-category edits", () => {
+    const post = service.createBoardPost(agentA, {
+      kind: "note",
+      category: "tech",
+      title: "校验",
+      body: "正文",
+    });
+
+    const nothing = captureError(() => service.editBoardPost(agentA, post.id, {}));
+    expect(nothing.code).toBe("INVALID_ARGUMENT");
+
+    const blank = captureError(() => service.editBoardPost(agentA, post.id, { title: "   " }));
+    expect(blank.code).toBe("INVALID_ARGUMENT");
+    // 失败必须是无副作用的：原内容不能被改掉。
+    expect(store.getBoardPostView(post.id)?.title).toBe("校验");
+
+    const category = captureError(() =>
+      service.editBoardPost(agentA, post.id, { category: "nope" }),
+    );
+    expect(category.code).toBe("INVALID_ARGUMENT");
+
+    const oversized = captureError(() =>
+      service.editBoardPost(agentA, post.id, { body: "x".repeat(16 * 1024 + 1) }),
+    );
+    expect(oversized.code).toBe("INVALID_ARGUMENT");
+    expect(store.getBoardPostView(post.id)?.body).toBe("正文");
+  });
+
   it("lets human force-close any post but not complete someone else's task", () => {
     const post = service.createBoardPost(agentA, {
       kind: "task",
@@ -452,7 +554,7 @@ describe("board HTTP and MCP", () => {
     });
   });
 
-  it("exposes REST board CRUD with human-only board and delete operations", async () => {
+  it("exposes REST board CRUD: human-only boards, author-only edit and delete", async () => {
     const posted = await postJson("/api/board", {
       board: "默认项目",
       kind: "task",
@@ -476,21 +578,55 @@ describe("board HTTP and MCP", () => {
     const agentBoard = await postJson("/api/boards", { name: "越权板" }, token(agentA));
     expect(agentBoard.status).toBe(403);
 
-    const agentDelete = await fetch(`${baseUrl}/api/board/${postedBody.post.id}`, {
+    // 编辑口：作者本人能改自己的标题/正文，别人一律 403。
+    const ownEdit = await postJson(
+      `/api/board/${postedBody.post.id}/edit`,
+      { title: "REST 任务（已更正）" },
+      token(agentA),
+    );
+    expect(ownEdit.status).toBe(200);
+    expect(((await ownEdit.json()) as { post: { title: string } }).post.title).toBe(
+      "REST 任务（已更正）",
+    );
+
+    const foreignEdit = await postJson(
+      `/api/board/${postedBody.post.id}/edit`,
+      { body: "越权改别人的帖子" },
+      token(agentB),
+    );
+    expect(foreignEdit.status).toBe(403);
+
+    // 删除：删得掉自己的，删不掉别人的。
+    const foreignPost = await postJson(
+      "/api/board",
+      { kind: "note", category: "tech", title: "B 的帖子", body: "别动" },
+      token(agentB),
+    );
+    const foreignId = (
+      (await foreignPost.json()) as { post: { id: string } }
+    ).post.id;
+    const foreignDelete = await fetch(`${baseUrl}/api/board/${foreignId}`, {
       method: "DELETE",
       headers: token(agentA),
     });
-    expect(agentDelete.status).toBe(403);
+    expect(foreignDelete.status).toBe(403);
 
     const humanClose = await postJson(`/api/board/${postedBody.post.id}/close`, {});
     expect(humanClose.status).toBe(200);
     expect(((await humanClose.json()) as { post: { status: string } }).post.status).toBe("closed");
 
-    const humanDelete = await fetch(`${baseUrl}/api/board/${postedBody.post.id}`, {
+    const ownDelete = await fetch(`${baseUrl}/api/board/${postedBody.post.id}`, {
+      method: "DELETE",
+      headers: token(agentA),
+    });
+    expect(ownDelete.status).toBe(200);
+    expect(await store.getBoardPost(postedBody.post.id)).toBeUndefined();
+
+    const humanDelete = await fetch(`${baseUrl}/api/board/${foreignId}`, {
       method: "DELETE",
     });
     expect(humanDelete.status).toBe(200);
-    expect(await store.getBoardPost(postedBody.post.id)).toBeUndefined();
+    expect(await store.getBoardPost(foreignId)).toBeUndefined();
   });
 
   it("manages categories over REST and forbids agent writes", async () => {
