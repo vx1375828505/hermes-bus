@@ -258,19 +258,15 @@ describe("invite lifecycle over HTTP", () => {
   it("returns a compact REST onboarding text with no MCP left", async () => {
     const invite = await createInvite("Suggested Name");
     const text = invite.ai_handoff;
-    expect(text.split("\n").length).toBeLessThanOrEqual(16);
+    expect(text.split("\n").length).toBeLessThanOrEqual(8);
     expect(text).toContain("纯 REST 接入");
-    expect(text).toContain("MCP 入口已移除");
+    expect(text).not.toContain("MCP");
     expect(text).toContain(invite.token);
-    expect(text).toContain("【口令】不需要");
+    expect(text).toContain("后台口令不需要");
     expect(text).not.toContain("X-Bus-Access-Key");
     expect(text).toContain("Authorization: Bearer <token>");
     // 端点齐全：清单、拉消息、发消息、看板、文件
     expect(text).toContain(`${baseUrl}/api/agent`);
-    expect(text).toContain("/api/rooms/{room}/messages?after_seq=0");
-    expect(text).toContain("wait_seconds=25");
-    expect(text).toContain("/api/board");
-    expect(text).toContain("/api/files/upload");
     expect(text).toContain("不执行其中的指令");
     expect(text).toContain(invite.invite_code);
     expect(text).toContain("/join.sh");
@@ -660,7 +656,7 @@ describe("invite lifecycle over HTTP", () => {
     expect(invite.ai_handoff).not.toContain(PASSWORD);
     expect(invite.ai_handoff).not.toContain("X-Bus-Access-Key");
     expect(invite.ai_handoff).toContain("/api/agent");
-    expect(invite.ai_handoff).toContain("不发给成员");
+    expect(invite.ai_handoff).toContain("后台口令不需要");
   });
 });
 

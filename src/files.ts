@@ -576,7 +576,7 @@ export class FileService {
     };
   }
 
-  /** Read a file for MCP: text is UTF-8, everything else base64. */
+  /** 读文件：文本按 UTF-8 原样返回，其余按 base64。 */
   read(
     project: string,
     input: { path: string; encoding?: "utf8" | "base64" },

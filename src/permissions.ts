@@ -8,7 +8,7 @@ import type { AgentConfig } from "./types.js";
  * - agent：已激活的接入成员；
  * - pending：尚未激活的接入码（未使用 / 已过期 / 已撤销且没有对应成员）。
  *
- * 权限写死在这张矩阵里，代码中的每个 HTTP 接口和 MCP 工具都从这里取检查点，
+ * 权限写死在这张矩阵里，代码中的每个 HTTP 接口都从这里取检查点，
  * 不依赖调用方传入的角色字段。
  */
 export type IdentityKind = "human" | "agent" | "pending";

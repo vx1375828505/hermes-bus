@@ -95,7 +95,7 @@ fi
 
 say ""
 say "接入成功。身份：$AGENT_ID ｜ 单聊房间：$ROOM_ID"
-say "MCP 已移除，下面这些 curl 就是全部接入方式（不需要 MCP 客户端）："
+say "下面这些 curl 就是全部接入方式："
 say ""
 say "  export BUS_TOKEN='$TOKEN_VAL'"
 say "  # 能调什么（自描述清单）"
